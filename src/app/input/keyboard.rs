@@ -23,18 +23,12 @@ impl App {
         }
         let (events, mods) = ctx.input(|i| (i.events.clone(), i.modifiers));
         let pasted = events.iter().any(|e| matches!(e, Event::Paste(_)));
-        // The on-screen keyboard's text arrives twice on Android: once through nex's own input
-        // view (`typed_text`) and once through winit, as key text or an IME commit. Take the
-        // queue first, and drop the matching egui event, so a character is typed once.
+        // Text from the on-screen keyboard reaches nex twice on Android: once through nex's own
+        // input view (this queue) and once through winit, as key text or an IME commit. When the
+        // view handed anything over this frame it is the one that has it: egui's copies are
+        // dropped, or every character is typed twice.
         let typed = platform::typed_text();
-        let mut from_view: Vec<String> = typed
-            .iter()
-            .filter_map(|t| match t {
-                platform::Typed::Text { text, .. } => Some(text.clone()),
-                platform::Typed::Paste(text) => Some(text.clone()),
-                platform::Typed::Enter => None,
-            })
-            .collect();
+        let from_view = !typed.is_empty();
         // A key press that ran a shortcut also arrives as text (Alt+1 → "1"); drop that text so
         // it doesn't reach the shell too.
         let mut shortcut_ran = false;
@@ -49,13 +43,13 @@ impl App {
                 }
                 Event::Key { key, pressed: true, modifiers, .. } => shortcut_ran = self.on_key(key, modifiers),
                 Event::Text(_) if shortcut_ran => shortcut_ran = false,
-                Event::Text(text) if take_typed(&mut from_view, &text) => {}
+                Event::Text(_) if from_view => {}
                 Event::Text(text) => {
                     if let Some(rest) = self.armed_ctrl_text(&text) {
                         self.on_text(&rest, mods);
                     }
                 }
-                Event::Ime(egui::ImeEvent::Commit(text)) if take_typed(&mut from_view, &text) => {}
+                Event::Ime(egui::ImeEvent::Commit(_)) if from_view => {}
                 Event::Ime(egui::ImeEvent::Commit(text)) => {
                     let Some(text) = self.armed_ctrl_text(&text) else { continue };
                     if let Some(t) = self.focused_terminal() {
@@ -265,6 +259,9 @@ impl App {
         if mods.ctrl || mods.mac_cmd {
             return;
         }
+        // Alt tapped on the extra key row: this character goes with Alt held, as a keyboard's
+        // own Alt would send it.
+        let mods = if std::mem::take(&mut self.chrome.keyboard_button.alt_armed) { mods | Modifiers::ALT } else { mods };
         if let Some(b) = self.focused_explorer() {
             b.text(text);
             return;
@@ -352,16 +349,3 @@ impl App {
     }
 }
 
-
-/// Whether `text` came from the on-screen keyboard this frame already: the matching entry is
-/// taken off `view`, so text that arrives twice in one frame (Android: through nex's own input
-/// view and through winit) is typed once.
-fn take_typed(view: &mut Vec<String>, text: &str) -> bool {
-    match view.iter().position(|t| t == text) {
-        Some(index) => {
-            view.remove(index);
-            true
-        }
-        None => false,
-    }
-}

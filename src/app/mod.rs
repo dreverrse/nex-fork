@@ -394,6 +394,7 @@ impl eframe::App for App {
 
         self.handle_pinch(ctx);
         self.keyboard_button(ctx);
+        self.extra_keys(ctx);
         self.handle_tab_swipe(ctx);
         self.handle_mouse(ctx);
         if self.chrome.soft_keyboard {

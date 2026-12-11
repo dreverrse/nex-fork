@@ -2,6 +2,7 @@
 //! Here, the chrome's state `App` keeps between frames ([`Chrome`]), and what the title bar and
 //! the sidebar both show: the Files / Agents tab's name.
 
+pub(super) mod extra_keys;
 pub(super) mod keyboard_button;
 pub(super) mod sidebar;
 pub(super) mod titlebar;

@@ -109,8 +109,11 @@ pub(in crate::app) struct KeyboardButton {
     pub agents_keyboard: bool,
     /// Where the button was this frame, for taps (`None` while it isn't shown).
     pub rect: Option<Rect>,
-    /// Ctrl is armed (double-tap): the next key goes to the program with Ctrl held.
+    /// Ctrl is armed (double-tap, or the Ctrl key on the extra row): the next key goes to the
+    /// program with Ctrl held.
     pub ctrl_armed: bool,
+    /// Alt is armed the same way (`Esc` and the character, as xterm sends it).
+    pub alt_armed: bool,
     /// A finger on the button.
     press: Option<Press>,
     /// When the last tap lifted, while it's still waiting to see if it's a double-tap.
@@ -428,6 +431,7 @@ impl App {
         if focus != self.chrome.keyboard_button.last_focus {
             self.chrome.keyboard_button.last_focus = focus;
             self.chrome.keyboard_button.ctrl_armed = false;
+            self.chrome.keyboard_button.alt_armed = false;
             self.chrome.keyboard_button.talk = None;
         }
         // It waits for the connect handoff to finish, then fades in as usual.
