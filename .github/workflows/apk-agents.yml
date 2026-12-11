@@ -61,9 +61,13 @@ jobs:
             -storepass nexapk -keypass nexapk \
             -dname "CN=nex fork, O=nex, C=ID"
 
-      - name: Build (unsigned; proot is packed in afterwards)
+      # cargo-apk refuses to finish without a release key; the archive is re-signed after
+      # proot is packed in, and the signature this step leaves is dropped first.
+      - name: Build (signed, then re-signed once proot is in)
         env:
           RUSTFLAGS: -C link-arg=-Wl,-z,max-page-size=16384
+          CARGO_APK_RELEASE_KEYSTORE: ${{ runner.temp }}/nex.p12
+          CARGO_APK_RELEASE_KEYSTORE_PASSWORD: nexapk
         run: |
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/26.3.11579264"
           cargo apk build -p nex-android --release

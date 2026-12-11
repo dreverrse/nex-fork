@@ -51,7 +51,7 @@ pub fn local_shell() -> Option<Vec<String>> {
         return None;
     }
 
-    let mut argv = vec![
+    let argv = vec![
         proot.to_string_lossy().into_owned(),
         // Leave no proot process behind when the pane closes.
         "--kill-on-exit".into(),
@@ -133,11 +133,6 @@ fn unpack(rootfs: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Read the whole embedded rootfs, for the About window's size line.
-pub fn rootfs_bytes() -> usize {
-    ROOTFS.len()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,7 +142,7 @@ mod tests {
     fn the_rootfs_ships_with_the_app() {
         // The minirootfs is a gzip stream and starts with its magic bytes.
         assert_eq!(&ROOTFS[..2], &[0x1f, 0x8b], "assets/android/alpine-minirootfs.tar.gz is not gzip");
-        assert!(rootfs_bytes() > 3_000_000);
+        assert!(ROOTFS.len() > 3_000_000);
     }
 
     #[test]
