@@ -1,0 +1,83 @@
+/* The finale: the strongest glow on the page, on the last band. */
+.get::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: min(1400px, 100vw);
+  height: 900px;
+  transform: translateX(-50%);
+  z-index: -1;
+  pointer-events: none;
+  /* Ellipses that reach zero well inside the box, so the light has no edge. */
+  background:
+    radial-gradient(ellipse 34% 30% at 42% 42%, rgba(41, 151, 255, 0.22), transparent),
+    radial-gradient(ellipse 30% 28% at 60% 46%, rgba(140, 110, 255, 0.18), transparent);
+}
+.get-head { text-align: center; margin: 0 auto 56px; }
+.get-head img { margin: 0 auto 20px; }
+.get-title {
+  margin: 0 0 16px;
+  font-size: clamp(72px, 11vw, 128px);
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+}
+.get .actions { margin-top: 28px; }
+
+.install { max-width: 720px; margin: 0 auto; padding: 28px; }
+.install-os {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 20px;
+}
+.install-support { font-size: 14px; color: var(--text-3); }
+.install > .seg { margin-bottom: 20px; }
+.install > .seg button { flex: 1; }
+.install-note { color: var(--text-2); font-size: 15px; margin: 0 0 14px; }
+.install-foot { margin: 16px 0 0; font-size: 13px; color: var(--text-3); }
+
+.cmd {
+  position: relative;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--hairline);
+}
+.cmd pre {
+  margin: 0;
+  padding: 16px 84px 16px 18px;
+  font: 14px/1.7 var(--mono);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.cmd-prompt { color: var(--text-3); user-select: none; }
+.cmd button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 5px 12px;
+  border-radius: 980px;
+  border: 1px solid var(--hairline);
+  background: var(--fill);
+  color: var(--text);
+  font: 500 13px var(--font);
+  cursor: pointer;
+}
+.cmd button:hover { background: rgba(255, 255, 255, 0.12); }
+
+@media (max-width: 560px) {
+  .get .actions { flex-direction: column; align-items: stretch; max-width: 360px; margin-left: auto; margin-right: auto; }
+  .install { padding: 16px; border-radius: 18px; }
+  .install-os { flex-direction: column; align-items: stretch; text-align: center; }
+  .install-os .seg { width: 100%; }
+  .install-os .seg button { flex: 1; padding-left: 4px; padding-right: 4px; font-size: 13px; }
+  .install > .seg button { font-size: 13px; padding: 9px 4px; }
+  /* The copy button moves to its own row so long commands get the full width. */
+  .cmd pre { padding: 14px 14px 8px; font-size: 13px; }
+  .cmd button { position: static; display: flex; justify-content: center; width: calc(100% - 20px); margin: 0 10px 10px; padding: 9px; }
+}

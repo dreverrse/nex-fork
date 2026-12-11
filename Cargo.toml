@@ -1,0 +1,138 @@
+[package]
+name = "nex"
+version = "0.17.0"
+edition = "2024"
+rust-version = "1.88"
+description = "A fast, GPU-accelerated terminal emulator for Linux and macOS with tabs, split panes and a file explorer built in."
+license = "MIT"
+repository = "https://github.com/jramirez-codes/nex"
+homepage = "https://jramirez-codes.github.io/nex/"
+readme = "README.md"
+keywords = ["terminal-emulator", "terminal", "gpu", "linux", "macos"]
+categories = ["command-line-utilities", "gui"]
+exclude = ["tools/", "site/", "bench/"]
+
+[lints]
+workspace = true
+
+[dependencies]
+alacritty_terminal = "0.26.0"
+# eframe itself is under the per-OS dependencies below: Android needs a different feature set.
+egui = "0.33.3"
+# nex runs eframe on its own event loop (see src/platform/winit_app.rs); same version as eframe's.
+winit = { version = "0.30.13", default-features = false }
+memmap2 = "0.9"
+# Recording the microphone to share with an ssh host (see src/remote/audio.rs). Cross-platform
+# itself (CoreAudio, ALSA, WASAPI); on Linux it needs libasound2-dev to build.
+cpal = "0.18.2"
+# The saved window layout (see src/session.rs) and the Wayland drag-and-drop relay.
+serde_json = "1"
+# gzipping nex-host on its way to a host (see src/remote/host.rs).
+flate2 = "1"
+# What nex says to `nex-host`, its helper on ssh hosts (see nex-host/ and src/remote/host.rs):
+# only the protocol, not the program.
+nex-host = { path = "nex-host", default-features = false }
+# Syntax colors in the Changes pane (see src/git_diff/syntax.rs): syntect's parser with bat's
+# grammars, pure-Rust regexes (no oniguruma to build).
+# nex's own ssh client, for hosts it connects to itself rather than through a pane's `ssh`
+# (the Android app, `nex --remote`; see src/remote/ssh/). ring rather than aws-lc-rs: no
+# cmake when building for Android. tokio runs it on one background thread.
+russh = { version = "0.63.1", default-features = false, features = ["ring", "flate2"] }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "time", "sync", "macros"] }
+# The device key and its comment (see src/remote/ssh/device.rs); russh's own version.
+rand = { version = "0.10", features = ["thread_rng"] }
+serde = { version = "1", features = ["derive"] }
+syntect = { version = "5.3", default-features = false, features = ["parsing", "regex-fancy"] }
+two-face = { version = "0.5.2", default-features = false, features = ["syntect-fancy"] }
+
+# Per-OS dependencies, used only by src/platform/<os>/ (and eframe, picked per OS).
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+eframe = "0.33.3"
+
+# The Android app (see nex-android/): NativeActivity, so the APK needs no Java. eframe's
+# accesskit can't be built with NativeActivity, so its default features are spelled out.
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "0.33.3", default-features = false, features = ["glow", "default_fonts", "android-native-activity"] }
+winit = { version = "0.30.13", default-features = false, features = ["android-native-activity"] }
+# The system clipboard, through ClipboardManager (see src/platform/android/clipboard.rs).
+jni = "0.21"
+ndk-context = "0.1"
+
+# The iPhone app (see nex-ios/): eframe's OpenGL backend has no iOS support, so it draws
+# with wgpu (Metal) there.
+[target.'cfg(target_os = "ios")'.dependencies]
+eframe = { version = "0.33.3", default-features = false, features = ["wgpu", "default_fonts"] }
+# Only for its default features, which give wgpu its Metal backend (eframe's are off).
+egui-wgpu = "0.33.3"
+objc2 = { version = "0.6", default-features = false, features = ["std"] }
+# The safe area and keyboard (platform/ios/screen.rs), the clipboard, haptics and links.
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSNotification", "NSValue", "NSGeometry", "NSDictionary", "block2", "NSOperation", "NSURL"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIPasteboard", "UIApplication", "UIResponder", "UIWindow", "UIView", "UIScreen", "UIGeometry", "UIFeedbackGenerator", "UIImpactFeedbackGenerator", "UISelectionFeedbackGenerator", "UINotificationFeedbackGenerator", "UITextView", "UIScrollView", "UITextInput", "UITextInputTraits", "UIColor", "objc2-core-foundation", "block2"] }
+block2 = "0.6"
+# The mic's permission and audio session (platform/ios/mic.rs); cpal's own version.
+objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioSession", "AVAudioSessionTypes", "block2"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+# Registering the PTY wrapper that scans for OSC 7 (see src/terminal/osc7.rs); alacritty_terminal's version.
+polling = "3.8"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Drag and drop with other windows on Wayland (see src/platform/linux/dnd/).
+wayland-client = { version = "0.31", features = ["system"] }
+raw-window-handle = "0.6"
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+# System font lookup where there is no fontconfig (see src/platform/fontdb.rs). `memmap` maps
+# each font file while scanning; without it every system font is read into memory at startup.
+fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "memmap"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Centering the native traffic lights in nex's title bar and naming the app menu
+# (see src/platform/macos/window.rs and menu.rs).
+objc2 = { version = "0.6", default-features = false, features = ["std"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSControl", "NSButton", "NSApplication", "NSMenu", "NSMenuItem"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSString"] }
+raw-window-handle = "0.6"
+
+# `nex-host`, the helper nex installs on ssh hosts to keep agents running after their pane
+# closes (see nex-host/README.md). `cargo build` here still builds nex alone.
+# `nex-android` and `nex-ios` build the phone apps around this crate (see their README.md).
+[workspace]
+members = ["nex-host", "nex-android", "nex-ios"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# `cargo deb --no-build` packaging used by the release workflow.
+[package.metadata.deb]
+maintainer = "Jordan Ramirez <87620356+jramirez-codes@users.noreply.github.com>"
+copyright = "2026, Jordan Ramirez"
+extended-description = """\
+nex is a fast, GPU-accelerated terminal emulator with tabs, split panes and a \
+file explorer built in, \
+scrollback search, clickable links, and an embedded Nerd Font."""
+section = "x11"
+priority = "optional"
+depends = "$auto, fontconfig, libxkbcommon0, libegl1, libgl1"
+assets = [
+    ["target/release/nex", "usr/bin/", "755"],
+    ["assets/nex.desktop", "usr/share/applications/", "644"],
+    ["assets/nex-files.desktop", "usr/share/applications/", "644"],
+    ["assets/nex.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["config.example", "usr/share/doc/nex/config.example", "644"],
+    ["README.md", "usr/share/doc/nex/README.md", "644"],
+    # nex-host for each kind of ssh host (built by the release workflow into target/host).
+    ["target/host/nex-host-*", "usr/share/nex/host/", "755"],
+]
+
+# Lints for nex and nex-host, on top of clippy's defaults (CI denies all warnings).
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"

@@ -1,0 +1,14 @@
+.footer {
+  width: var(--page);
+  margin: 0 auto;
+  padding: 20px 0 calc(48px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--hairline);
+  font-size: 12px;
+  color: var(--text-3);
+}
+.footer p { margin: 0 0 8px; }
+.footer a { color: var(--text-2); }
+
+@media (max-width: 640px) {
+  .footer { text-align: center; }
+}

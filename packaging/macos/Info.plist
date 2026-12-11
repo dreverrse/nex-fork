@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- nex.app's Info.plist. make-app.sh fills in @VERSION@. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>Nex</string>
+	<key>CFBundleDisplayName</key>
+	<string>Nex</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.jramirez-codes.nex</string>
+	<key>CFBundleExecutable</key>
+	<string>nex</string>
+	<key>CFBundleIconFile</key>
+	<string>nex</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@VERSION@</string>
+	<key>CFBundleVersion</key>
+	<string>@VERSION@</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.developer-tools</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>11.0</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>nex shares your microphone with an ssh host when you ask it to, so programs there (such as Claude Code's voice mode) can hear you.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSSupportsAutomaticGraphicsSwitching</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 Jordan Ramirez. MIT License.</string>
+</dict>
+</plist>

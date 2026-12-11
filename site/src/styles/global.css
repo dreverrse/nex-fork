@@ -1,0 +1,284 @@
+/* nex's embedded font, subset by scripts/subset-font.sh. */
+@font-face {
+  font-family: 'nex mono';
+  src: url('/fonts/nex-mono-regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'nex mono';
+  src: url('/fonts/nex-mono-bold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* One restrained palette: deep graphite, one blue, a few neutral greys. */
+:root {
+  --bg: #0d0d10;
+  --band: #141418; /* every other section, for rhythm */
+  --glow-blue: rgba(41, 151, 255, 0.16);
+  --glow-violet: rgba(140, 110, 255, 0.12);
+  --surface: #161617;
+  --fill: rgba(255, 255, 255, 0.06);
+  --hairline: rgba(255, 255, 255, 0.12);
+  --text: #f5f5f7;
+  --text-2: #a1a1a6;
+  --text-3: #6e6e73;
+  --accent: #2997ff;
+  --accent-hover: #0077ed;
+  --radius: 18px;
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', 'Inter',
+    'Segoe UI', Roboto, Arial, sans-serif;
+  --mono: 'nex mono', 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+  /* Recordings get a little more room than text, which stops at 980px. */
+  --gutter: calc(32px + env(safe-area-inset-left) + env(safe-area-inset-right));
+  --page: min(1080px, 100% - var(--gutter));
+  /* Chapters and the hero: recordings up to 1280px wide. */
+  --wide: min(1280px, 100% - var(--gutter));
+  /* Text inside a section, which already keeps the gutter. */
+  --text-w: min(980px, 100%);
+  --gap: 100px; /* the padding above and below every section, the same everywhere */
+  --fade: 180px; /* how far a band fades in and out */
+  /* Eyebrow accents, one per chapter. */
+  --accent-blue: #2997ff;
+  --accent-violet: #a78bfa;
+  --accent-cyan: #64d2ff;
+  --accent-orange: #ff9f0a;
+  --accent-green: #30d158;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; scroll-padding-top: calc(56px + env(safe-area-inset-top)); /* the sticky Nav (44px) + a little air */ -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  /* One continuous surface: the top glow, then a very slow lift toward mid-page and back. */
+  background:
+    radial-gradient(1100px 620px at 50% -120px, var(--glow-blue), transparent 70%),
+    radial-gradient(700px 480px at 85% 8%, var(--glow-violet), transparent 70%),
+    linear-gradient(to bottom, var(--bg), #111116 50%, var(--bg));
+  background-color: var(--bg);
+  background-repeat: no-repeat;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.47;
+  letter-spacing: -0.011em;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+img { max-width: 100%; display: block; }
+.icon { flex: none; display: inline-block; vertical-align: -0.15em; }
+code, kbd { font-family: var(--mono); font-size: 0.88em; }
+kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: var(--fill);
+  white-space: nowrap;
+}
+
+main { display: block; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.keys { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+a.chip:hover { color: var(--text); text-decoration: none; }
+
+/* Segmented control: install methods and the macOS / Linux switch. */
+.seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--fill);
+}
+.seg-compact { display: inline-flex; }
+.seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font: 500 14px var(--font);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.2s, background 0.2s;
+}
+.seg button:hover { color: var(--text); }
+.seg button.on { color: var(--text); background: rgba(255, 255, 255, 0.14); }
+
+/* A section: one headline, one short lede, one large recording. Every section has the same
+   space above and below it, so the rhythm comes from the content. */
+.section { position: relative; width: var(--page); margin: 0 auto; padding: var(--gap) 0; }
+/* Every other section after the highlights sits on a slightly lighter band that runs edge to
+   edge and fades in and out, so neighbours meet with no line. A whisper of the blue glow sits
+   on it, the same on every band. */
+main > section:nth-of-type(2n + 3)::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 100vw;
+  transform: translateX(-50%);
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(41, 151, 255, 0.05), transparent 60%),
+    linear-gradient(to bottom, transparent, var(--band) var(--fade), var(--band) calc(100% - var(--fade)), transparent);
+}
+.eyebrow {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-2);
+  margin: 0 0 8px;
+}
+.accent-blue { color: var(--accent-blue); }
+.accent-violet { color: var(--accent-violet); }
+.accent-cyan { color: var(--accent-cyan); }
+.accent-orange { color: var(--accent-orange); }
+.accent-green { color: var(--accent-green); }
+.lede {
+  max-width: 720px;
+  margin: 0 auto;
+  font-size: clamp(19px, 2.2vw, 21px);
+  line-height: 1.4;
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+.lede strong, .lede b { color: var(--text); font-weight: 600; }
+
+/* The plain rounded frame every recording sits in. */
+.frame {
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  box-shadow: 0 30px 80px -40px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+}
+/* Every recording gets the same soft blue/violet light centred behind it. */
+.media { position: relative; }
+.media::before {
+  content: '';
+  position: absolute;
+  inset: -15% -10%;
+  z-index: -1;
+  pointer-events: none;
+  /* Ellipses that fade to nothing inside the box, so the light has no edge. */
+  background:
+    radial-gradient(ellipse 42% 40% at 42% 50%, var(--glow-blue), transparent),
+    radial-gradient(ellipse 38% 38% at 60% 55%, var(--glow-violet), transparent);
+}
+.frame video { display: block; width: 100%; height: auto; }
+
+/* A short plain list of points under a recording: title and a line or two, no cards. */
+.points {
+  list-style: none;
+  width: var(--text-w);
+  margin: 56px auto 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 32px 40px;
+}
+.points h3 { margin: 0 0 6px; font-size: 17px; font-weight: 600; letter-spacing: -0.015em; }
+.points p { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.5; }
+
+/* A plain list of shortcuts: what it does, then its keys. */
+.keylist {
+  width: var(--text-w);
+  max-width: 760px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 48px;
+}
+.keylist > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 52px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.keylist dt { color: var(--text); font-size: 15px; }
+.keylist dd { margin: 0; text-align: right; }
+
+.note { width: var(--text-w); margin: 40px auto 0; text-align: center; font-size: 14px; color: var(--text-3); }
+
+.actions { display: flex; flex-wrap: wrap; gap: 14px 24px; justify-content: center; align-items: center; margin-top: 32px; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 22px;
+  border-radius: 980px;
+  font-size: 17px;
+  font-weight: 400;
+  border: 0;
+  transition: background 0.2s;
+}
+.btn:hover { text-decoration: none; }
+.btn-primary { background: var(--accent-hover); color: #fff; }
+.btn-primary:hover { background: #0062cc; }
+/* Apple's secondary action: a plain link with a chevron. */
+.btn-link { padding: 11px 4px; color: var(--accent); }
+.btn-link:hover { text-decoration: underline; }
+
+/* Glass is the exception: only the install card uses it. */
+.glass {
+  background: rgba(28, 28, 30, 0.72);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+}
+
+/* Hidden only once JS is known to run (index.html sets html.js), so prerendered content
+   stays visible to crawlers and no-JS readers. */
+.js .reveal { opacity: 0; transform: translateY(24px); transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.js .reveal.in { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .js .reveal { opacity: 1; transform: none; transition: none; }
+}
+
+@media (max-width: 860px) {
+  :root { --gap: 88px; }
+  .points { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 640px) {
+  :root { --gap: 64px; --fade: 112px; --radius: 12px; }
+  body { font-size: 16px; }
+  .lede { font-size: 17px; }
+  .points { grid-template-columns: 1fr; gap: 20px; margin-top: 36px; }
+  .keylist { grid-template-columns: 1fr; }
+  /* Phones repaint backdrop blur on every scroll frame; a solid fill looks the same and scrolls smoothly. */
+  .glass { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}

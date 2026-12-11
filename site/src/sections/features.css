@@ -1,0 +1,10 @@
+/* The details: four columns with a hairline above each, no cards. */
+#features .points { width: 100%; grid-template-columns: repeat(4, 1fr); margin-top: 0; }
+#features .points li { padding-top: 16px; border-top: 1px solid var(--hairline); }
+
+@media (max-width: 860px) {
+  #features .points { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 640px) {
+  #features .points { grid-template-columns: 1fr; }
+}

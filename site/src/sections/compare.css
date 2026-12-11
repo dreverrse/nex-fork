@@ -1,0 +1,46 @@
+.compare-wrap { overflow-x: auto; max-width: 980px; margin: 0 auto; }
+.compare { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 15px; }
+.compare th, .compare td { padding: 14px 12px; text-align: center; border-bottom: 1px solid var(--hairline); vertical-align: middle; }
+.compare thead th { padding: 18px 12px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--text-2); border-bottom: 0; }
+.compare thead .is-nex { color: var(--text); font-size: 21px; }
+.compare tbody th { text-align: left; font-weight: 400; color: var(--text); }
+.compare .group th {
+  padding: 36px 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.compare tbody:first-of-type .group th { padding-top: 12px; }
+/* The nex column glows softly, like the highlighted model on a compare page. */
+.compare .is-nex { background: rgba(41, 151, 255, 0.07); }
+.compare thead .is-nex { border-radius: 14px 14px 0 0; }
+.compare tbody:last-child tr:last-child .is-nex { border-radius: 0 0 14px 14px; }
+.compare tr:last-child th, .compare tr:last-child td { border-bottom: 0; }
+.row-what { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.4; color: var(--text-3); max-width: 260px; }
+.compare td { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.compare td.best { color: var(--text); font-weight: 600; }
+.yes { color: var(--text-2); }
+.is-nex .yes { color: var(--accent); }
+.no { color: var(--text-3); }
+.partial { color: var(--text-3); font-size: 13px; }
+
+.compare-hint { display: none; }
+@media (max-width: 720px) {
+  .compare-wrap { -webkit-overflow-scrolling: touch; }
+  .compare { font-size: 14px; min-width: 600px; }
+  .compare th, .compare td { padding: 12px 10px; }
+  .row-what { display: none; }
+  /* Keep the feature names in view while the terminals scroll sideways. */
+  .compare tbody th[scope='row'], .compare thead th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    width: 132px;
+    min-width: 132px;
+    background: var(--band); /* Compare sits on a band */
+    box-shadow: 1px 0 0 var(--hairline);
+  }
+  .compare-hint { display: block; margin: 12px 0 0; text-align: center; font-size: 13px; color: var(--text-3); }
+}

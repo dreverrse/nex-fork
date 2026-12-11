@@ -1,0 +1,83 @@
+.hero {
+  position: relative;
+  width: var(--wide);
+  margin: 0 auto;
+  padding: 0 0 var(--gap);
+  text-align: center;
+}
+/* The opener fills most of the first screen; the recording rises in below it. */
+.hero-copy {
+  min-height: min(calc(100vh - 96px - 120px), 760px);
+  min-height: min(calc(100svh - 96px - 120px), 760px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 64px 0 56px;
+}
+.hero-title { margin: 0; font-weight: 700; }
+/* The h1's first line: what nex is, in words people search for. */
+.hero-kicker {
+  display: block;
+  margin: 0 auto 4px;
+  max-width: 560px;
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-2);
+}
+.hero-name {
+  display: block;
+  font-size: clamp(104px, 14vw, 160px);
+  line-height: 1;
+  letter-spacing: -0.055em;
+  padding-bottom: 0.06em;
+  background: linear-gradient(180deg, #ffffff 30%, #b9b9c4);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.hero-tagline {
+  margin: 8px auto 0;
+  font-size: clamp(24px, 3.2vw, 32px);
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.hero .actions { margin-top: 36px; }
+.hero-platforms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  justify-content: center;
+  margin: 28px 0 0;
+  font-size: 13px;
+}
+.hero-platforms .chip { color: var(--text-3); }
+
+.hero-stage { max-width: 1280px; margin: 0 auto; }
+.js .hero-stage {
+  transform: scale(calc(0.86 + 0.14 * var(--p, 0)));
+  opacity: calc(0.25 + 0.75 * var(--p, 0));
+  transform-origin: 50% 0;
+  will-change: transform, opacity;
+}
+
+.hero-in { animation: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.hero-title.hero-in { animation-delay: 0s; }
+.hero-tagline.hero-in { animation-delay: 0.08s; }
+.hero .actions.hero-in { animation-delay: 0.16s; }
+.hero-platforms.hero-in { animation-delay: 0.24s; }
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+
+@media (max-width: 640px) {
+  .hero-copy { min-height: 0; padding: 48px 0 40px; }
+  .hero-kicker { font-size: 15px; }
+  .hero-name { font-size: clamp(96px, 30vw, 128px); }
+  .hero .actions { flex-direction: column; align-items: stretch; max-width: 360px; margin: 28px auto 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-in { animation: none; }
+  .js .hero-stage { transform: none; opacity: 1; }
+}

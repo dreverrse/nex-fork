@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=nex
+GenericName=Terminal
+Comment=Fast GPU terminal emulator with tabs, splits and a file explorer
+Exec=nex
+Icon=nex
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=terminal;shell;prompt;command;console;tmux;split;tabs;files;
+StartupWMClass=nex

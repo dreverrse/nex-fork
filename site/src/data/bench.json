@@ -1,0 +1,39 @@
+{
+  "machine": {
+    "cpu": "AMD Ryzen 7 3700X 8-Core Processor",
+    "gpu": "NVIDIA Corporation GA106 [GeForce RTX 3060 Lite Hash Rate] (rev a1)",
+    "kernel": "7.0.0-43-generic"
+  },
+  "runs": {
+    "nex": 10,
+    "kitty": 10,
+    "ghostty": 10,
+    "gnome-terminal": 10
+  },
+  "versions": {
+    "nex": "nex 0.8.0",
+    "kitty": "kitty 0.45.0",
+    "ghostty": "Ghostty 1.3.0-dev+0000000",
+    "gnome-terminal": "GNOME Terminal 3.58.0 using VTE 0.84.0"
+  },
+  "metrics": {
+    "startup_ms": {
+      "nex": 12.5,
+      "kitty": 793.5,
+      "ghostty": 376.0,
+      "gnome-terminal": 315.5
+    },
+    "throughput_ms": {
+      "nex": 759.0,
+      "kitty": 1356.5,
+      "ghostty": 1943.5,
+      "gnome-terminal": 2320.5
+    },
+    "idle_rss_mb": {
+      "nex": 112.0,
+      "kitty": 142.0,
+      "ghostty": 173.0,
+      "gnome-terminal": 62.0
+    }
+  }
+}
