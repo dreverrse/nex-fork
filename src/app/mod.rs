@@ -306,7 +306,9 @@ impl eframe::App for App {
                         text
                     }
                 };
-                if !text.is_empty() {
+                // The same text may already be in this frame's events, from winit: on Android
+                // the keyboard's characters arrive through nex's own view and through the IME.
+                if !text.is_empty() && !raw_input.events.iter().any(|e| matches!(e, egui::Event::Text(t) if *t == text)) {
                     raw_input.events.push(egui::Event::Text(text));
                 }
             }

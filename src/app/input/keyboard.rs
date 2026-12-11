@@ -23,6 +23,18 @@ impl App {
         }
         let (events, mods) = ctx.input(|i| (i.events.clone(), i.modifiers));
         let pasted = events.iter().any(|e| matches!(e, Event::Paste(_)));
+        // The on-screen keyboard's text arrives twice on Android: once through nex's own input
+        // view (`typed_text`) and once through winit, as key text or an IME commit. Take the
+        // queue first, and drop the matching egui event, so a character is typed once.
+        let typed = platform::typed_text();
+        let mut from_view: Vec<String> = typed
+            .iter()
+            .filter_map(|t| match t {
+                platform::Typed::Text { text, .. } => Some(text.clone()),
+                platform::Typed::Paste(text) => Some(text.clone()),
+                platform::Typed::Enter => None,
+            })
+            .collect();
         // A key press that ran a shortcut also arrives as text (Alt+1 → "1"); drop that text so
         // it doesn't reach the shell too.
         let mut shortcut_ran = false;
@@ -37,11 +49,13 @@ impl App {
                 }
                 Event::Key { key, pressed: true, modifiers, .. } => shortcut_ran = self.on_key(key, modifiers),
                 Event::Text(_) if shortcut_ran => shortcut_ran = false,
+                Event::Text(text) if take_typed(&mut from_view, &text) => {}
                 Event::Text(text) => {
                     if let Some(rest) = self.armed_ctrl_text(&text) {
                         self.on_text(&rest, mods);
                     }
                 }
+                Event::Ime(egui::ImeEvent::Commit(text)) if take_typed(&mut from_view, &text) => {}
                 Event::Ime(egui::ImeEvent::Commit(text)) => {
                     let Some(text) = self.armed_ctrl_text(&text) else { continue };
                     if let Some(t) = self.focused_terminal() {
@@ -57,7 +71,7 @@ impl App {
         }
         // Text the on-screen keyboard committed: a paste from its clipboard history goes in as
         // a paste, a single character as typing.
-        for typed in platform::typed_text() {
+        for typed in typed {
             match typed {
                 platform::Typed::Paste(text) => {
                     if let Some(t) = self.focused_terminal() {
@@ -335,5 +349,19 @@ impl App {
         if let Some(t) = self.focused_terminal() {
             t.input(bytes.to_vec());
         }
+    }
+}
+
+
+/// Whether `text` came from the on-screen keyboard this frame already: the matching entry is
+/// taken off `view`, so text that arrives twice in one frame (Android: through nex's own input
+/// view and through winit) is typed once.
+fn take_typed(view: &mut Vec<String>, text: &str) -> bool {
+    match view.iter().position(|t| t == text) {
+        Some(index) => {
+            view.remove(index);
+            true
+        }
+        None => false,
     }
 }
