@@ -148,13 +148,39 @@ impl Connect {
     fn absorb_address(&mut self) {
         let typed = self.host_field.trim().to_owned();
         let typed = typed.strip_prefix("ssh://").unwrap_or(&typed);
-        if !typed.contains('@') {
-            return;
+        let Some((user, host, port)) = split_address(typed) else { return };
+        self.host_field = host;
+        self.user = user;
+        // No port typed: the one already in the row stays.
+        if let Some(port) = port {
+            self.port = port.to_string();
         }
-        if let Some(server) = parse_server(typed) {
-            self.host_field = server.host;
-            self.port = server.port.to_string();
-            self.user = server.user;
+    }
+
+    /// `user@host`, `user@host:port`, `user@[::1]`, `user@[::1]:22`: the parts of an address,
+    /// split before anyone tries to resolve it. `None` when there is no `@` to split on, so a
+    /// plain host is left exactly as typed.
+    fn split_address(address: &str) -> Option<(String, String, Option<u16>)> {
+        let (user, rest) = address.rsplit_once('@')?;
+        if user.is_empty() || rest.is_empty() {
+            return None;
+        }
+        // IPv6 comes in brackets, and the port follows the closing one.
+        if let Some(rest) = rest.strip_prefix('[') {
+            let (host, after) = rest.split_once(']')?;
+            if host.is_empty() {
+                return None;
+            }
+            let port = after.strip_prefix(':').and_then(|p| p.parse::<u16>().ok());
+            return Some((user.to_string(), host.to_string(), port));
+        }
+        match rest.rsplit_once(':') {
+            Some((host, port)) if !host.is_empty() => match port.parse::<u16>() {
+                Ok(port) => Some((user.to_string(), host.to_string(), Some(port))),
+                // `host:not-a-port` is a host with a colon in it, not an address with a port.
+                Err(_) => Some((user.to_string(), rest.to_string(), None)),
+            },
+            _ => Some((user.to_string(), rest.to_string(), None)),
         }
     }
 
