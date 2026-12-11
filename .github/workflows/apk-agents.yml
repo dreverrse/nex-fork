@@ -1,13 +1,16 @@
-name: Android APK (patched agent registry)
+name: "Android APK (local shell: proot + Alpine)"
 
-# Builds the Android app for a fork that adds agent CLIs (opencode, Hermes, agents.conf).
-# Signed with a throwaway key generated on the runner: good for sideloading, not for the
-# Play Store, and it installs beside nothing — uninstall the release APK first, since a
-# different signing key cannot update over it.
+# Builds the Android app for a fork that runs a shell on the phone itself: `proot` with an
+# Alpine rootfs embedded in the library, no ssh host needed. The APK is signed on the runner
+# with a throwaway key: good for sideloading, not for the Play Store, and it cannot update
+# over the upstream release — uninstall that first.
 on:
   workflow_dispatch:
   push:
-    branches: [agents/opencode-hermes]
+    branches: [agents/opencode-hermes, local-shell]
+
+env:
+  PROOT_RELEASE: v26.10.08-a179d3e
 
 jobs:
   apk:
@@ -32,11 +35,25 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: fork-android
+          key: fork-android-local-shell
 
       - name: Install cargo-apk
         run: cargo install cargo-apk --version 0.10.0 --locked
 
+      # The proot binary Android may execute: built with talloc linked in statically, meant to be
+      # shipped as a native library (see src/platform/android/rootfs.rs).
+      - name: Fetch proot (aarch64) and check it against the release's checksums
+        run: |
+          cd "$RUNNER_TEMP"
+          base="https://github.com/ahmed-alnassif/proot/releases/download/$PROOT_RELEASE"
+          curl -sSLO "$base/proot-aarch64.zip"
+          curl -sSLO "$base/checksums.txt"
+          sha256sum -c <(grep 'proot-aarch64.zip' checksums.txt)
+          unzip -o -q proot-aarch64.zip -d proot
+          ls -l proot
+          file proot/proot
+
+      # The key is generated up front: the APK is signed after proot has been packed into it.
       - name: Signing key (throwaway, for sideloading)
         run: |
           keytool -genkeypair -v -keystore "$RUNNER_TEMP/nex.p12" -storetype PKCS12 \
@@ -44,24 +61,76 @@ jobs:
             -storepass nexapk -keypass nexapk \
             -dname "CN=nex fork, O=nex, C=ID"
 
-      - name: Build
+      - name: Build (unsigned; proot is packed in afterwards)
         env:
           RUSTFLAGS: -C link-arg=-Wl,-z,max-page-size=16384
-          CARGO_APK_RELEASE_KEYSTORE: ${{ runner.temp }}/nex.p12
-          CARGO_APK_RELEASE_KEYSTORE_PASSWORD: nexapk
         run: |
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/26.3.11579264"
           cargo apk build -p nex-android --release
+          ls -l target/release/apk/
 
-      - name: Package
+      # proot rides in the APK's lib/ folder, the one place an app with targetSdk 34 may execute
+      # from. Android extracts it to nativeLibraryDir on install, where rootfs.rs looks for it.
+      - name: Pack proot into the APK and sign
         run: |
           mkdir -p dist
-          cp target/release/apk/nex.apk "dist/nex-0.17.0-agents-android-arm64.apk"
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs dist/*.apk
+          bt="$ANDROID_HOME/build-tools/34.0.0"
+          python3 - <<'PY'
+          import os, zipfile
+
+          src = "target/release/apk/nex.apk"
+          tmp = "target/release/apk/nex-proot.apk"
+          proot_dir = os.path.join(os.environ["RUNNER_TEMP"], "proot")
+          names = {
+              "proot": "lib/arm64-v8a/libproot.so",
+              "loader": "lib/arm64-v8a/libproot-loader.so",
+              "loader-m32": "lib/arm64-v8a/libproot-loader32.so",
+          }
+          with zipfile.ZipFile(src) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+              for item in zin.infolist():
+                  # Any signature the build step added is void once the archive changes.
+                  if item.filename.startswith("META-INF/") and item.filename.upper().endswith((".RSA", ".SF", ".DSA", ".EC")):
+                      continue
+                  zout.writestr(item, zin.read(item.filename))
+              for local, arc in names.items():
+                  path = os.path.join(proot_dir, local)
+                  if not os.path.exists(path):
+                      print("missing in the proot package:", local)
+                      continue
+                  info = zipfile.ZipInfo(arc, date_time=(2024, 1, 1, 0, 0, 0))
+                  info.external_attr = 0o755 << 16
+                  info.compress_type = zipfile.ZIP_DEFLATED
+                  with open(path, "rb") as fh:
+                      zout.writestr(info, fh.read())
+                  print("packed", arc, os.path.getsize(path), "bytes")
+          print("wrote", tmp, os.path.getsize(tmp), "bytes")
+          PY
+          "$bt/zipalign" -p -f 4 target/release/apk/nex-proot.apk target/release/apk/nex-aligned.apk
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/nex.p12" --ks-pass pass:nexapk \
+            --key-pass pass:nexapk --ks-key-alias nex \
+            --out dist/nex-0.17.0-localshell-android-arm64.apk \
+            target/release/apk/nex-aligned.apk
+          "$bt/apksigner" verify --print-certs dist/nex-0.17.0-localshell-android-arm64.apk
+
+      - name: Check the APK carries proot and the Alpine rootfs
+        run: |
+          python3 - <<'PY'
+          import glob, zipfile
+          apk = glob.glob("dist/*.apk")[0]
+          with zipfile.ZipFile(apk) as z:
+              names = z.namelist()
+              for want in ("lib/arm64-v8a/libproot.so", "lib/arm64-v8a/libnex_android.so"):
+                  assert want in names, f"{want} missing from the APK"
+              lib = z.read("lib/arm64-v8a/libnex_android.so")
+              print("libnex_android.so", len(lib), "bytes")
+              print("rootfs embedded:", b"\x1f\x8b\x08\x00" in lib)
+              print("proot", z.getinfo("lib/arm64-v8a/libproot.so").file_size, "bytes")
+          print("apk", apk)
+          PY
           cd dist && sha256sum * > SHA256SUMS-android.txt && cat SHA256SUMS-android.txt
 
       - uses: actions/upload-artifact@v4
         with:
-          name: nex-android-agents
+          name: nex-android-local-shell
           path: dist/*
           if-no-files-found: error
