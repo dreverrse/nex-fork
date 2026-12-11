@@ -53,13 +53,23 @@ jobs:
           ls -l proot
           file proot/proot
 
-      # The key is generated up front: the APK is signed after proot has been packed into it.
-      - name: Signing key (throwaway, for sideloading)
+      # The same key every build (`NEX_KEYSTORE_B64`), so a new APK installs over the old one
+      # instead of needing an uninstall. Without the secret, fall back to a throwaway one.
+      - name: Signing key
+        env:
+          NEX_KEYSTORE_B64: ${{ secrets.NEX_KEYSTORE_B64 }}
         run: |
-          keytool -genkeypair -v -keystore "$RUNNER_TEMP/nex.p12" -storetype PKCS12 \
-            -alias nex -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass nexapk -keypass nexapk \
-            -dname "CN=nex fork, O=nex, C=ID"
+          if [ -n "$NEX_KEYSTORE_B64" ]; then
+            printf '%s' "$NEX_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nex.p12"
+            echo "using the repository's key"
+          else
+            keytool -genkeypair -v -keystore "$RUNNER_TEMP/nex.p12" -storetype PKCS12 \
+              -alias nex -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass nexfork -keypass nexfork \
+              -dname "CN=nex fork, O=nex, C=ID"
+            echo "no secret: signed with a throwaway key"
+          fi
+          keytool -list -keystore "$RUNNER_TEMP/nex.p12" -storepass nexfork | tail -2
 
       # cargo-apk refuses to finish without a release key; the archive is re-signed after
       # proot is packed in, and the signature this step leaves is dropped first.
@@ -67,7 +77,7 @@ jobs:
         env:
           RUSTFLAGS: -C link-arg=-Wl,-z,max-page-size=16384
           CARGO_APK_RELEASE_KEYSTORE: ${{ runner.temp }}/nex.p12
-          CARGO_APK_RELEASE_KEYSTORE_PASSWORD: nexapk
+          CARGO_APK_RELEASE_KEYSTORE_PASSWORD: nexfork
         run: |
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/26.3.11579264"
           cargo apk build -p nex-android --release
@@ -110,8 +120,8 @@ jobs:
           print("wrote", tmp, os.path.getsize(tmp), "bytes")
           PY
           "$bt/zipalign" -p -f 4 target/release/apk/nex-proot.apk target/release/apk/nex-aligned.apk
-          "$bt/apksigner" sign --ks "$RUNNER_TEMP/nex.p12" --ks-pass pass:nexapk \
-            --key-pass pass:nexapk --ks-key-alias nex \
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/nex.p12" --ks-pass pass:nexfork \
+            --key-pass pass:nexfork --ks-key-alias nex \
             --out dist/nex-0.17.0-localshell-android-arm64.apk \
             target/release/apk/nex-aligned.apk
           "$bt/apksigner" verify --print-certs dist/nex-0.17.0-localshell-android-arm64.apk
