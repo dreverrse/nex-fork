@@ -148,7 +148,7 @@ impl Connect {
     fn absorb_address(&mut self) {
         let typed = self.host_field.trim().to_owned();
         let typed = typed.strip_prefix("ssh://").unwrap_or(&typed);
-        let Some((user, host, port)) = split_address(typed) else { return };
+        let Some((user, host, port)) = Self::split_address(typed) else { return };
         self.host_field = host;
         self.user = user;
         // No port typed: the one already in the row stays.
