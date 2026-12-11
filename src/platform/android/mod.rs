@@ -1,14 +1,17 @@
-//! Android backend: nex as a thin client. Nothing runs on the phone except the window; every
-//! pane works on an ssh host (`LOCAL_SHELLS` is false). Android also sets up none of a unix
-//! process's usual surroundings, so [`android_setup`] gives nex a `HOME` and a `TMPDIR` in the
-//! app's private storage, and sends stdout and stderr to logcat (see `log.rs`). Links open in
-//! the phone's browser through an intent (`browser.rs`).
+//! Android backend: nex runs its own shell on the phone. A pane is a `proot` session with an
+//! Alpine rootfs unpacked into the app's private storage (`LOCAL_SHELLS` is true; see
+//! `rootfs.rs` for how the binary gets around Android's ban on executing files the app wrote),
+//! and panes on an ssh host work as they do everywhere else. Android also sets up none of a
+//! unix process's usual surroundings, so [`android_setup`] gives nex a `HOME` and a `TMPDIR` in
+//! the app's private storage, and sends stdout and stderr to logcat (see `log.rs`). Links open
+//! in the phone's browser through an intent (`browser.rs`).
 
 mod browser;
 mod clipboard;
 mod downloads;
 mod keyboard;
 mod log;
+mod rootfs;
 
 use std::path::Path;
 use std::sync::OnceLock;
@@ -27,8 +30,9 @@ pub use keyboard::{ask_mic, haptic, mic_allowed, soft_keyboard_visible, sync_sof
 
 use super::{ProcInfo, ShortcutStyle, WindowDefaults};
 
-/// No shells on the phone: panes are ssh sessions to a host.
-pub const LOCAL_SHELLS: bool = false;
+/// Shells run on the phone: a pane is a `proot` session with Alpine in the app's own
+/// storage (see `rootfs.rs`), so nex needs no ssh host to be useful.
+pub const LOCAL_SHELLS: bool = true;
 
 /// The on-screen keyboard: nex asks for it while a terminal has focus.
 pub const SOFT_KEYBOARD: bool = true;
@@ -100,9 +104,14 @@ pub fn opened_from_desktop() -> bool {
     true
 }
 
-/// No local shells, so nothing to pass them.
+/// What the local shell needs and does not inherit (`proot`'s tmp dir and loaders).
 pub fn shell_env() -> Vec<(String, String)> {
-    Vec::new()
+    rootfs::shell_env()
+}
+
+/// The command a local pane runs: `proot` + the embedded Alpine rootfs.
+pub fn local_shell_command() -> Option<Vec<String>> {
+    rootfs::local_shell()
 }
 
 /// There are no local processes to look at.

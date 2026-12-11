@@ -228,8 +228,11 @@ impl Terminal {
         size: GridSize,
         cell_px: (u16, u16),
     ) -> std::io::Result<Self> {
-        // `-e` (a program and its arguments), else `command` from the config, else the shell.
-        let command = command.or_else(|| cfg.command.as_ref().map(|cmd| cmd.split_whitespace().map(str::to_string).collect()));
+        // `-e` (a program and its arguments), else `command` from the config, else whatever the
+        // platform starts a pane with (Android: `proot` + Alpine; elsewhere: the user's shell).
+        let command = command
+            .or_else(|| cfg.command.as_ref().map(|cmd| cmd.split_whitespace().map(str::to_string).collect()))
+            .or_else(crate::platform::local_shell_command);
         let shell = command.filter(|p| !p.is_empty()).map(|mut parts| {
             let program = parts.remove(0);
             tty::Shell::new(program, parts)

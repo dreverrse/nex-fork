@@ -143,6 +143,21 @@ impl Connect {
         c
     }
 
+    /// A server typed in one piece (`user@host:port`, `ssh://user@host:port`, `[::1]:22`) fills
+    /// the other rows, so the shorthand doesn't have to be split by hand on a phone keyboard.
+    fn absorb_address(&mut self) {
+        let typed = self.host_field.trim().to_owned();
+        let typed = typed.strip_prefix("ssh://").unwrap_or(&typed);
+        if !typed.contains('@') {
+            return;
+        }
+        if let Some(server) = parse_server(typed) {
+            self.host_field = server.host;
+            self.port = server.port.to_string();
+            self.user = server.user;
+        }
+    }
+
     /// The server typed in, or why it isn't one yet.
     fn server(&self) -> Result<Server, &'static str> {
         let host = self.host_field.trim();
@@ -159,6 +174,7 @@ impl Connect {
 
     /// Start logging in, on a thread.
     fn start(&mut self, ctx: &egui::Context, key_days: u32) {
+        self.absorb_address();
         let server = match self.server() {
             Ok(s) => s,
             Err(why) => {
@@ -299,7 +315,11 @@ impl Connect {
     fn form_view(&mut self, ui: &mut Ui, theme: &Theme, busy: bool, scale: f32) -> Option<ConnectAction> {
         note(ui, "Every tab is a shell on your server. Nothing runs on this device.", theme.text_bright.gamma_multiply(0.62), Align::Min);
         ui.add_space(8.0);
-        let mut fields = vec![(Field::Server, "Server", "home.example.com"), (Field::User, "User", "required"), (Field::Port, "Port", "22")];
+        let mut fields = vec![
+            (Field::Server, "Server", "me@home.example.com:22"),
+            (Field::User, "User", "required"),
+            (Field::Port, "Port", "22"),
+        ];
         if self.needs_password {
             fields.push((Field::Password, "Password", "required"));
         }
@@ -594,6 +614,21 @@ fn parse_destination(dest: &str) -> Option<Server> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_line_address_fills_the_rows() {
+        let mut c = connect("ssh://jr@home.lan:2222", "22", "");
+        c.absorb_address();
+        assert_eq!((c.host_field.as_str(), c.port.as_str(), c.user.as_str()), ("home.lan", "2222", "jr"));
+        // A plain address is left alone.
+        let mut c = connect("home.lan", "22", "jr");
+        c.absorb_address();
+        assert_eq!((c.host_field.as_str(), c.port.as_str(), c.user.as_str()), ("home.lan", "22", "jr"));
+        // IPv6 in brackets, and no port.
+        let mut c = connect("jr@[fd00::1]", "22", "");
+        c.absorb_address();
+        assert_eq!((c.host_field.as_str(), c.port.as_str(), c.user.as_str()), ("fd00::1", "22", "jr"));
+    }
 
     fn connect(host: &str, port: &str, user: &str) -> Connect {
         let mut c = Connect::new(true, Some("x@y"));

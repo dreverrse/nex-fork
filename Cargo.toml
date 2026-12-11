@@ -29,6 +29,8 @@ cpal = "0.18.2"
 serde_json = "1"
 # gzipping nex-host on its way to a host (see src/remote/host.rs).
 flate2 = "1"
+# Unpacking the Android rootfs (see src/platform/android/rootfs.rs).
+tar = "0.4"
 # What nex says to `nex-host`, its helper on ssh hosts (see nex-host/ and src/remote/host.rs):
 # only the protocol, not the program.
 nex-host = { path = "nex-host", default-features = false }
