@@ -342,7 +342,7 @@ impl App {
         }
     }
 
-    fn send_to_focused(&mut self, bytes: &[u8]) {
+    pub(in crate::app) fn send_to_focused(&mut self, bytes: &[u8]) {
         if let Some(t) = self.focused_terminal() {
             t.input(bytes.to_vec());
         }
