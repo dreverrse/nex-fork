@@ -16,7 +16,7 @@ kedua. `pacman` memasang apa pun dari repo Arch.
 
 ## Rootfs: diunduh sekali, bukan ditanam di APK
 
-1. Rilis `rootfs-2026.12.12` di `dreverrse/nex-fork` memuat `arch-rootfs.tar.gz` (164.714.662 B).
+1. Rilis `rootfs-2026.12.12` di `dreverrse/nex-fork` memuat `arch-rootfs.tar.gz` (164.877.621 B).
 2. Pada pane pertama, aplikasi mengunduhnya dengan `ureq` (rustls + ring; bukan aws-lc, karena
    APK dibangun tanpa cmake) ke `$HOME/arch-rootfs.tar.gz.tmp`.
 3. Hasilnya dibandingkan dengan `assets/android/arch-rootfs.sha256`. Tidak cocok → berkas
@@ -83,9 +83,9 @@ Perintah yang dijalankan sebuah pane di HP:
 Diuji sungguhan:
 
 * pohon Arch dibangun ulang dari repo ALARM: 125 paket, `usr/bin/pacman` dan `usr/bin/bash` ada,
-  `usr/lib/os-release` = Arch Linux ARM, 164.714.662 B terkompresi;
-* `sha256sum arch-rootfs.tar.gz` = `f75332c4…3b16`, sama dengan aset yang diunggah, dan
-  `tar tzf` membacanya tanpa galat (28.967 entri, 0 entri `.l2s.*`, 125 entri basis data pacman
+  `usr/lib/os-release` = Arch Linux ARM, 164.877.621 B terkompresi;
+* `sha256sum arch-rootfs.tar.gz` = `a759e4fb…4b8b`, sama dengan aset yang diunggah, dan
+  `tar tzf` membacanya tanpa galat (28.968 entri, 0 entri `.l2s.*`, 125 entri basis data pacman
   di `/var/lib/pacman/local`);
 * APK hasil CI (12.805.743 B) memuat `libproot.so` + loadernya, dan `libnex_android.so` memuat
   URL aset, hash patokan, dan teks progres — diperiksa ulang dari APK yang diunduh.
