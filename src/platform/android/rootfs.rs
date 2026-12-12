@@ -24,7 +24,10 @@ const ROOTFS_URL: &str =
     "https://github.com/dreverrse/nex-fork/releases/download/rootfs-2026.12.12/arch-rootfs.tar.gz";
 
 /// What that download must hash to: a truncated or replaced tarball is refused, not unpacked.
-const ROOTFS_SHA256: &str = "6641d0941bbb292eafde09092ff4d35281766a1b83f1322a4a1b964bd0358b6b";
+/// Kept in a file of its own so `sha256sum assets/android/arch-rootfs.sha256` and the release
+/// asset can be compared without reading Rust.
+const ROOTFS_SHA256: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/android/arch-rootfs.sha256"));
 
 /// Version of the unpacked rootfs. Bump it whenever `ROOTFS_URL` points at a new tree, so an
 /// app update unpacks the new one instead of keeping the old tree.
@@ -178,7 +181,7 @@ fn download_and_unpack(home: &Path, rootfs: &Path) -> Result<(), String> {
     drop(file);
 
     let hash = hex(digest.finish().as_ref());
-    if hash != ROOTFS_SHA256 {
+    if hash != ROOTFS_SHA256.trim() {
         let _ = std::fs::remove_file(&archive);
         return Err(format!("sha256 tidak cocok: {hash}"));
     }
@@ -322,9 +325,10 @@ mod tests {
 
     #[test]
     fn the_pinned_hash_is_a_hash() {
-        assert_eq!(ROOTFS_SHA256.len(), 64, "ROOTFS_SHA256 is not a sha256");
-        assert!(ROOTFS_SHA256.chars().all(|c| c.is_ascii_hexdigit()), "ROOTFS_SHA256 is not hex");
-        assert_ne!(ROOTFS_SHA256.trim_matches('0'), "", "ROOTFS_SHA256 is still the placeholder");
+        let hash = ROOTFS_SHA256.trim();
+        assert_eq!(hash.len(), 64, "ROOTFS_SHA256 is not a sha256");
+        assert!(hash.chars().all(|c| c.is_ascii_hexdigit()), "ROOTFS_SHA256 is not hex");
+        assert_ne!(hash.trim_matches('0'), "", "ROOTFS_SHA256 is still the placeholder");
     }
 
     #[test]
