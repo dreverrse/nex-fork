@@ -59,6 +59,11 @@ winit = { version = "0.30.13", default-features = false, features = ["android-na
 # The system clipboard, through ClipboardManager (see src/platform/android/clipboard.rs).
 jni = "0.21"
 ndk-context = "0.1"
+# Fetching the Arch rootfs on first run (see src/platform/android/rootfs.rs). rustls with ring
+# rather than aws-lc-rs: the same reason russh uses ring — no cmake when cross-compiling.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+ring = "0.17"
 
 # The iPhone app (see nex-ios/): eframe's OpenGL backend has no iOS support, so it draws
 # with wgpu (Metal) there.

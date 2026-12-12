@@ -1,4 +1,4 @@
-//! The local shell: Alpine Linux, on the phone, under `proot`.
+//! The local shell: Arch Linux ARM, on the phone, under `proot`.
 //!
 //! Two Android facts shape this file:
 //!
@@ -6,43 +6,55 @@
 //!   wrote itself (W^X). The only place it may execute from is its own
 //!   `nativeLibraryDir` — so `proot` ships as `libproot.so` next to `libnex_android.so`
 //!   and we find that folder by reading our own library's path out of `/proc/self/maps`.
-//! * Nothing in Alpine's rootfs may be unpacked to storage the kernel refuses to read
-//!   as bytes; it is read from `libnex_android.so`'s own data section instead (the
-//!   minirootfs is embedded, see `assets/android/alpine-minirootfs.tar.gz`), and
-//!   written into the app's private folder on first run.
+//! * A full Arch tree is about a hundred megabytes compressed and half a gigabyte unpacked:
+//!   too much to carry inside the APK. It is fetched once, into the app's own storage, and
+//!   unpacked there. Until that finishes, a pane runs a small script that prints the
+//!   download's progress (the app writes it to `debug/bootstrap.log`, which the script reads).
 //!
-//! The result is a shell that needs no server, no sshd and no second app: open nex,
-//! open a pane, and `apk`, `gcc`, `python3` and the agent CLIs are there.
+//! The result is a shell that needs no server, no sshd and no second app: open nex, open a
+//! pane, and `pacman` installs anything else from the Arch repos.
 
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Alpine 3.20 aarch64 minirootfs, gzipped (4.0 MB). Embedded so the first pane works
-/// with the phone offline.
-const ROOTFS: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/android/alpine-minirootfs.tar.gz"));
+/// Where the rootfs comes from: a release asset of this fork, next to the APK builds.
+const ROOTFS_URL: &str =
+    "https://github.com/dreverrse/nex-fork/releases/download/rootfs-2026.12.12/arch-rootfs.tar.gz";
 
-/// Version of the unpacked rootfs. Bump it whenever `ROOTFS` changes, so an app update
-/// unpacks the new one instead of keeping the old tree.
-const ROOTFS_VERSION: &str = "alpine-3.20.3";
+/// What that download must hash to: a truncated or replaced tarball is refused, not unpacked.
+const ROOTFS_SHA256: &str = "6641d0941bbb292eafde09092ff4d35281766a1b83f1322a4a1b964bd0358b6b";
+
+/// Version of the unpacked rootfs. Bump it whenever `ROOTFS_URL` points at a new tree, so an
+/// app update unpacks the new one instead of keeping the old tree.
+const ROOTFS_VERSION: &str = "arch-2026.12.12";
 
 /// Where the app keeps the unpacked rootfs, relative to `HOME`.
-const ROOTFS_DIR: &str = "alpine";
+const ROOTFS_DIR: &str = "arch";
+
+/// The rootfs an earlier build of the app unpacked, deleted once Arch is in place: it is dead
+/// weight, and a phone has little room to spare.
+const OLD_ROOTFS_DIR: &str = "alpine";
 
 /// The shell `proot` starts inside the rootfs: a login shell, so `/etc/profile` runs.
-const SHELL: &str = "/bin/sh";
+const SHELL: &str = "/bin/bash";
 
-/// The command a local pane runs on Android: `proot` with the Alpine rootfs, or `None`
-/// while the app has no writable home (then the pane has nothing to run and the UI says so).
+/// Whether this process already started the download, so opening three panes does not start
+/// three.
+static BOOTSTRAPPING: AtomicBool = AtomicBool::new(false);
+
+/// The command a local pane runs on Android.
 pub fn local_shell() -> Option<Vec<String>> {
     let home = super::home_dir()?;
     let rootfs = home.join(ROOTFS_DIR);
     let marker = rootfs.join(".nex-rootfs");
+
     if std::fs::read_to_string(&marker).ok().as_deref() != Some(ROOTFS_VERSION) {
-        if let Err(err) = unpack(&rootfs) {
-            eprintln!("nex: could not unpack the Alpine rootfs into {}: {err}", rootfs.display());
-            return None;
-        }
-        // The marker is written last: a half-unpacked tree is unpacked again next start.
-        let _ = std::fs::write(&marker, ROOTFS_VERSION);
+        // Not unpacked (or an older tree): start the fetch and give the pane something to run
+        // that says what is happening.
+        start_bootstrap(&home, &rootfs);
+        return Some(bootstrap_shell(&rootfs));
     }
 
     let proot = native_lib_dir()?.join("libproot.so");
@@ -50,19 +62,27 @@ pub fn local_shell() -> Option<Vec<String>> {
         eprintln!("nex: no libproot.so next to the app's libraries ({})", proot.display());
         return None;
     }
+    // `pacman -S` cannot verify a package until the Arch keyring is populated, which needs gpg
+    // inside the rootfs. It runs on its own, once, so the first command he types is not held
+    // up by it.
+    spawn_keyring_init(&proot, &rootfs, &home);
+    Some(proot_command(&proot, &rootfs))
+}
 
-    let argv = vec![
+/// The pane's command once the rootfs is there: `proot` … `/bin/bash -l`.
+fn proot_command(proot: &Path, rootfs: &Path) -> Vec<String> {
+    vec![
         proot.to_string_lossy().into_owned(),
         // Leave no proot process behind when the pane closes.
         "--kill-on-exit".into(),
-        // `apk` and most package scripts want to be root; proot fakes uid 0 without
-        // touching the kernel's.
+        // pacman and most package scripts want to be root; proot fakes uid 0 without touching
+        // the kernel's.
         "-0".into(),
-        // Android's storage cannot hold hard links, and apk's own database uses them.
+        // Android's storage cannot hold hard links, and pacman's database uses them.
         "--link2symlink".into(),
         "-r".into(),
         rootfs.to_string_lossy().into_owned(),
-        // What a shell and apk's scripts expect to find mounted.
+        // What a shell and pacman's scripts expect to find mounted.
         "-b".into(), "/dev".into(),
         "-b".into(), "/proc".into(),
         "-b".into(), "/sys".into(),
@@ -72,21 +92,144 @@ pub fn local_shell() -> Option<Vec<String>> {
         // Where `debug_log` writes, so the log can be read from the shell itself.
         "-b".into(), debug_dir().to_string_lossy().into_owned() + ":/debug",
         "-w".into(), "/root".into(),
-        // A clean environment: HOME inside the rootfs, and Alpine's PATH.
+        // A clean environment: HOME inside the rootfs, and Arch's PATH.
         "/usr/bin/env".into(),
         "-i".into(),
         "HOME=/root".into(),
         "TERM=xterm-256color".into(),
-        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".into(),
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/bin".into(),
         "LANG=C.UTF-8".into(),
         SHELL.into(),
         "-l".into(),
-    ];
-    Some(argv)
+    ]
 }
 
-/// Variables `proot` itself reads: where it may write its temporary files, and where its
-/// ELF loaders are (same folder as the binary).
+/// What a pane runs while the rootfs is being fetched: the last lines of the bootstrap log,
+/// then a line saying the shell is ready.
+fn bootstrap_shell(rootfs: &Path) -> Vec<String> {
+    let log = debug_dir().join("bootstrap.log");
+    let marker = rootfs.join(".nex-rootfs");
+    let script = format!(
+        "echo 'nex: menyiapkan Arch Linux ARM (unduh sekali, ±160 MB)'\n\
+         echo ''\n\
+         LOG='{}'\n\
+         MARK='{}'\n\
+         while [ ! -f \"$MARK\" ]; do\n\
+           if [ -s \"$LOG\" ]; then tail -n 3 \"$LOG\"; : > \"$LOG\"; fi\n\
+           sleep 3\n\
+         done\n\
+         echo ''\n\
+         echo 'Selesai. Tutup pane ini, lalu buka pane baru.'\n",
+        log.display(),
+        marker.display()
+    );
+    vec!["/system/bin/sh".into(), "-c".into(), script]
+}
+
+/// Fetch and unpack the Arch rootfs in the background, at most once per process.
+fn start_bootstrap(home: &Path, rootfs: &Path) {
+    if BOOTSTRAPPING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let home = home.to_path_buf();
+    let rootfs = rootfs.to_path_buf();
+    std::thread::spawn(move || {
+        let result = download_and_unpack(&home, &rootfs);
+        match result {
+            Ok(()) => log(&format!("rootfs siap di {}", rootfs.display())),
+            Err(err) => log(&format!("gagal: {err}")),
+        }
+    });
+}
+
+/// Download the tarball, check its hash, unpack it into `rootfs`, and mark it done.
+fn download_and_unpack(home: &Path, rootfs: &Path) -> Result<(), String> {
+    let _ = rustls_provider();
+    let archive = home.join("arch-rootfs.tar.gz.tmp");
+    log(&format!("mengunduh {}", ROOTFS_URL));
+
+    let response = ureq::get(ROOTFS_URL).call().map_err(|err| format!("unduh gagal: {err}"))?;
+    let length = response
+        .headers()
+        .get("content-length")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok());
+    let mut body = response.into_body();
+    let mut reader = body.as_reader();
+    let mut file = std::fs::File::create(&archive).map_err(|err| format!("tidak bisa menulis {}: {err}", archive.display()))?;
+    let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
+    let mut written = 0u64;
+    let mut next_report = 0u64;
+    let mut buffer = vec![0u8; 256 * 1024];
+    loop {
+        let read = reader.read(&mut buffer).map_err(|err| format!("unduh terputus: {err}"))?;
+        if read == 0 {
+            break;
+        }
+        digest.update(&buffer[..read]);
+        file.write_all(&buffer[..read]).map_err(|err| format!("tidak bisa menulis: {err}"))?;
+        written += read as u64;
+        if written >= next_report {
+            let percent = length.map(|total| written * 100 / total.max(1)).unwrap_or(0);
+            log(&format!("{} MB{}", written / (1024 * 1024), length.map(|_| format!(" / {percent}%")).unwrap_or_default()));
+            next_report = written + 8 * 1024 * 1024;
+        }
+    }
+    drop(file);
+
+    let hash = hex(digest.finish().as_ref());
+    if hash != ROOTFS_SHA256 {
+        let _ = std::fs::remove_file(&archive);
+        return Err(format!("sha256 tidak cocok: {hash}"));
+    }
+    log("diperiksa, membongkar…");
+
+    // A partial tree from an older app version: start clean.
+    if rootfs.is_dir() {
+        let _ = std::fs::remove_dir_all(rootfs);
+    }
+    std::fs::create_dir_all(rootfs).map_err(|err| format!("tidak bisa membuat {}: {err}", rootfs.display()))?;
+    let decoder = flate2::read::GzDecoder::new(std::fs::File::open(&archive).map_err(|err| err.to_string())?);
+    let mut tar = tar::Archive::new(decoder);
+    tar.set_preserve_permissions(true);
+    tar.set_overwrite(true);
+    tar.unpack(rootfs).map_err(|err| format!("bongkar gagal: {err}"))?;
+    let _ = std::fs::remove_file(&archive);
+    let _ = std::fs::remove_dir_all(home.join(OLD_ROOTFS_DIR));
+    let _ = std::fs::write(rootfs.join(".nex-rootfs"), ROOTFS_VERSION);
+    log("selesai");
+    Ok(())
+}
+
+/// The `ring` provider for `rustls`, installed once: the APK is built without aws-lc.
+fn rustls_provider() -> &'static () {
+    use std::sync::Once;
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    });
+    &()
+}
+
+/// Append a line to the bootstrap log the pane is reading.
+fn log(message: &str) {
+    let dir = debug_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("bootstrap.log")) {
+        let _ = writeln!(file, "{message}");
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
+}
+
+/// Variables `proot` itself reads: where it may write its temporary files, and where its ELF
+/// loaders are (same folder as the binary).
 pub fn shell_env() -> Vec<(String, String)> {
     let mut env = vec![
         ("TERM".into(), "xterm-256color".into()),
@@ -104,13 +247,13 @@ pub fn shell_env() -> Vec<(String, String)> {
         env.push(("PROOT_LOADER_32".into(), lib.join("libproot-loader32.so").to_string_lossy().into_owned()));
     }
     // Android's seccomp filter hides some syscalls proot would otherwise accelerate with;
-    // without this, apk and gcc die on the first `SIGSYS`.
+    // without this, pacman and gpg die on the first `SIGSYS`.
     env.push(("PROOT_NO_SECCOMP".into(), "1".into()));
     env
 }
 
 /// Where `debug_log` writes: the app's own home, under `debug/`.
-fn debug_dir() -> PathBuf {
+pub(crate) fn debug_dir() -> PathBuf {
     super::home_dir().unwrap_or_else(|| PathBuf::from("/data/data/io.github.jramirez_codes.nex/files")).join("debug")
 }
 
@@ -124,40 +267,74 @@ fn native_lib_dir() -> Option<PathBuf> {
     })
 }
 
-/// Unpack the embedded minirootfs, replacing whatever was there.
-fn unpack(rootfs: &Path) -> std::io::Result<()> {
-    if rootfs.is_dir() {
-        // A partial tree from an older version: start clean, so no stale busybox survives.
-        std::fs::remove_dir_all(rootfs)?;
+/// Populate the Arch keyring inside the rootfs, in the background and only once: without it
+/// every `pacman -S` stops at "signature from … is unknown trust".
+fn spawn_keyring_init(proot: &Path, rootfs: &Path, home: &Path) {
+    let done = rootfs.join(".nex-keyring");
+    if done.is_file() {
+        return;
     }
-    std::fs::create_dir_all(rootfs)?;
-    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(ROOTFS));
-    archive.set_preserve_permissions(true);
-    archive.set_overwrite(true);
-    archive.unpack(rootfs)?;
-    // `apk` and the shell want a resolver of their own; the guest has no network config yet.
-    let _ = std::fs::write(rootfs.join("etc/resolv.conf"), "nameserver 1.1.1.1\nnameserver 8.8.8.8\n");
-    Ok(())
+    let log_path = debug_dir().join("pacman-key.log");
+    let _ = std::fs::create_dir_all(debug_dir());
+    let Ok(out) = std::fs::File::create(&log_path) else { return };
+    let Ok(err) = out.try_clone() else { return };
+    let script = "pacman-key --init && pacman-key --populate archlinuxarm && touch /.nex-keyring";
+    let mut command = Command::new(proot);
+    command
+        .args([
+            "--kill-on-exit",
+            "-0",
+            "--link2symlink",
+            "-r",
+            &rootfs.to_string_lossy(),
+            "-b",
+            "/dev",
+            "-b",
+            "/proc",
+            "-w",
+            "/root",
+            "/usr/bin/env",
+            "-i",
+            "HOME=/root",
+            "PATH=/usr/bin",
+            "/bin/bash",
+            "-c",
+            script,
+        ])
+        .env("PROOT_TMP_DIR", home.join("tmp"))
+        .env("PROOT_NO_SECCOMP", "1")
+        .stdin(Stdio::null())
+        .stdout(out)
+        .stderr(err);
+    if let Some(lib) = native_lib_dir() {
+        command
+            .env("PROOT_LOADER", lib.join("libproot-loader.so"))
+            .env("PROOT_LOADER_32", lib.join("libproot-loader32.so"));
+    }
+    if let Err(err) = command.spawn() {
+        let _ = std::fs::write(&log_path, format!("could not start pacman-key: {err}\n"));
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
 
     #[test]
-    fn the_rootfs_ships_with_the_app() {
-        // The minirootfs is a gzip stream and starts with its magic bytes.
-        assert_eq!(&ROOTFS[..2], &[0x1f, 0x8b], "assets/android/alpine-minirootfs.tar.gz is not gzip");
-        assert!(ROOTFS.len() > 3_000_000);
+    fn the_pinned_hash_is_a_hash() {
+        assert_eq!(ROOTFS_SHA256.len(), 64, "ROOTFS_SHA256 is not a sha256");
+        assert!(ROOTFS_SHA256.chars().all(|c| c.is_ascii_hexdigit()), "ROOTFS_SHA256 is not hex");
+        assert_ne!(ROOTFS_SHA256.trim_matches('0'), "", "ROOTFS_SHA256 is still the placeholder");
     }
 
     #[test]
-    fn the_archive_is_a_tar_of_alpine() {
-        let mut decoder = flate2::read::GzDecoder::new(ROOTFS);
-        let mut head = vec![0u8; 512];
-        decoder.read_exact(&mut head).expect("tar header");
-        let name = String::from_utf8_lossy(&head[..20]).trim_end_matches('\0').trim().to_string();
-        assert!(name.starts_with('.') || name.starts_with("bin") || name.starts_with("etc"), "unexpected first entry: {name}");
+    fn the_url_names_a_tarball() {
+        assert!(ROOTFS_URL.starts_with("https://"), "the rootfs must come over TLS");
+        assert!(ROOTFS_URL.ends_with(".tar.gz"), "the download is an unpacked later: a .tar.gz");
+    }
+
+    #[test]
+    fn hex_writes_two_digits_a_byte() {
+        assert_eq!(hex(&[0x00, 0x0f, 0xa5, 0xff]), "000fa5ff");
     }
 }

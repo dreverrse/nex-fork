@@ -1,4 +1,4 @@
-name: "Android APK (local shell: proot + Alpine)"
+name: "Android APK (local shell: proot + Arch Linux ARM)"
 
 # Builds the Android app for a fork that runs a shell on the phone itself: `proot` with an
 # Alpine rootfs embedded in the library, no ssh host needed. The APK is signed on the runner
@@ -126,7 +126,7 @@ jobs:
             target/release/apk/nex-aligned.apk
           "$bt/apksigner" verify --print-certs dist/nex-0.17.0-localshell-android-arm64.apk
 
-      - name: Check the APK carries proot and the Alpine rootfs
+      - name: Check the APK carries proot (the Arch tree is fetched on first run)
         run: |
           python3 - <<'PY'
           import glob, zipfile
@@ -137,7 +137,8 @@ jobs:
                   assert want in names, f"{want} missing from the APK"
               lib = z.read("lib/arm64-v8a/libnex_android.so")
               print("libnex_android.so", len(lib), "bytes")
-              print("rootfs embedded:", b"\x1f\x8b\x08\x00" in lib)
+              # The Arch tree is a download, not a payload: its URL must be in the library.
+              assert b"arch-rootfs.tar.gz" in lib, "the rootfs URL is not in the library"
               print("proot", z.getinfo("lib/arm64-v8a/libproot.so").file_size, "bytes")
           print("apk", apk)
           PY

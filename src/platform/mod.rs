@@ -36,7 +36,7 @@
 //! | `WINDOW` | the [`WindowDefaults`] for the window and its title bar |
 //! | `SOFT_KEYBOARD` | typing goes through an on-screen keyboard, shown while a terminal has focus |
 //! | `SYSTEM_BACK` | the OS has a Back button or gesture (Android), which nex sees as `Key::BrowserBack`: it closes what Escape would, else goes back a tab |
-//! | `LOCAL_SHELLS` | whether panes can run shells on this machine (Android: `proot` + Alpine, see `android/rootfs.rs`) |
+//! | `LOCAL_SHELLS` | whether panes can run shells on this machine (Android: `proot` + Arch, see `android/rootfs.rs`) |
 //! | `local_shell_command()` | the command a local pane runs when none was asked for (Android: the `proot` session) |
 //! | `FALLBACK_FAMILIES` | system fonts tried for glyphs the grid font lacks |
 //! | `proc_info(pid)` | a shell's foreground process name, arguments and cwd ([`ProcInfo`]) |
@@ -131,7 +131,7 @@ pub use backend::*;
 
 /// What a local pane runs when neither `-e` nor the config names a command. Everywhere but
 /// Android that is the user's own shell (`None` leaves the PTY on `$SHELL`); on Android it is
-/// `proot` with the app's Alpine rootfs, embedded by the backend.
+/// `proot` with the app's Arch rootfs, set up by the backend.
 #[cfg(not(target_os = "android"))]
 pub fn local_shell_command() -> Option<Vec<String>> {
     None

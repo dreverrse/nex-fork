@@ -1,5 +1,5 @@
 //! Android backend: nex runs its own shell on the phone. A pane is a `proot` session with an
-//! Alpine rootfs unpacked into the app's private storage (`LOCAL_SHELLS` is true; see
+//! Arch rootfs unpacked into the app's private storage (`LOCAL_SHELLS` is true; see
 //! `rootfs.rs` for how the binary gets around Android's ban on executing files the app wrote),
 //! and panes on an ssh host work as they do everywhere else. Android also sets up none of a
 //! unix process's usual surroundings, so [`android_setup`] gives nex a `HOME` and a `TMPDIR` in
@@ -30,7 +30,7 @@ pub use keyboard::{ask_mic, haptic, mic_allowed, soft_keyboard_visible, sync_sof
 
 use super::{ProcInfo, ShortcutStyle, WindowDefaults};
 
-/// Shells run on the phone: a pane is a `proot` session with Alpine in the app's own
+/// Shells run on the phone: a pane is a `proot` session with Arch Linux ARM in the app's own
 /// storage (see `rootfs.rs`), so nex needs no ssh host to be useful.
 pub const LOCAL_SHELLS: bool = true;
 
@@ -121,7 +121,7 @@ pub fn shell_env() -> Vec<(String, String)> {
     rootfs::shell_env()
 }
 
-/// The command a local pane runs: `proot` + the embedded Alpine rootfs.
+/// The command a local pane runs: `proot` + the Arch rootfs (fetched once; see `rootfs`).
 pub fn local_shell_command() -> Option<Vec<String>> {
     rootfs::local_shell()
 }
