@@ -26,7 +26,7 @@ const SIDE: f32 = 10.0;
 const KEY_GAP: f32 = 4.0;
 
 /// What a key on the row does.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 enum Key {
     /// Sends these bytes to the program.
     Send(&'static [u8]),
