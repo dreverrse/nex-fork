@@ -113,10 +113,13 @@ fn bootstrap_shell(rootfs: &Path) -> Vec<String> {
     let log = debug_dir().join("bootstrap.log");
     let marker = rootfs.join(".nex-rootfs");
     let script = format!(
-        "echo 'nex: menyiapkan Arch Linux ARM (unduh sekali, ±160 MB)'\n\
+        // The log is not wiped on launch: if the app closed on the last attempt, the lines that
+        // say where it stopped are still there, at the top of the pane.
+        "echo 'nex: menyiapkan Arch Linux ARM (unduh sekali, ±165 MB)'\n\
          echo ''\n\
          LOG='{}'\n\
          MARK='{}'\n\
+         if [ -s \"$LOG\" ]; then echo '-- percobaan sebelumnya --'; tail -n 12 \"$LOG\"; echo '-- sekarang --'; fi\n\
          while [ ! -f \"$MARK\" ]; do\n\
            if [ -s \"$LOG\" ]; then tail -n 3 \"$LOG\"; : > \"$LOG\"; fi\n\
            sleep 3\n\
@@ -137,11 +140,31 @@ fn start_bootstrap(home: &Path, rootfs: &Path) {
     let home = home.to_path_buf();
     let rootfs = rootfs.to_path_buf();
     std::thread::spawn(move || {
-        let result = download_and_unpack(&home, &rootfs);
+        // A panic here would otherwise leave the pane showing a download that stopped for no
+        // stated reason: the hook writes it, and the catch keeps the app alive to show it.
+        install_crash_log();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| download_and_unpack(&home, &rootfs)));
         match result {
-            Ok(()) => log(&format!("rootfs siap di {}", rootfs.display())),
-            Err(err) => log(&format!("gagal: {err}")),
+            Ok(Ok(())) => log(&format!("rootfs siap di {}", rootfs.display())),
+            Ok(Err(err)) => log(&format!("gagal: {err}")),
+            Err(_) => log("gagal: panik (lihat baris PANIK di atas)"),
         }
+    });
+}
+
+/// Send panics to the bootstrap log, backtrace and all: the phone has no console, and a process
+/// that dies quietly leaves nothing to read. Installed once, from `android_setup`.
+pub fn install_crash_log() {
+    use std::sync::Once;
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        std::panic::set_hook(Box::new(move |info| {
+            log(&format!("PANIK: {info}"));
+            let backtrace = std::backtrace::Backtrace::force_capture();
+            for line in backtrace.to_string().lines().take(24) {
+                log(&format!("  {line}"));
+            }
+        }));
     });
 }
 
@@ -149,7 +172,8 @@ fn start_bootstrap(home: &Path, rootfs: &Path) {
 fn download_and_unpack(home: &Path, rootfs: &Path) -> Result<(), String> {
     let _ = rustls_provider();
     let archive = home.join("arch-rootfs.tar.gz.tmp");
-    log(&format!("mengunduh {}", ROOTFS_URL));
+    log(&format!("mulai ({ROOTFS_VERSION}) di {}", home.display()));
+    log(&format!("mengunduh {ROOTFS_URL}"));
 
     let response = ureq::get(ROOTFS_URL).call().map_err(|err| format!("unduh gagal: {err}"))?;
     let length = response
@@ -164,6 +188,7 @@ fn download_and_unpack(home: &Path, rootfs: &Path) -> Result<(), String> {
     let mut written = 0u64;
     let mut next_report = 0u64;
     let mut buffer = vec![0u8; 256 * 1024];
+    log(&format!("ukuran {length:?} byte"));
     loop {
         let read = reader.read(&mut buffer).map_err(|err| format!("unduh terputus: {err}"))?;
         if read == 0 {
@@ -179,6 +204,7 @@ fn download_and_unpack(home: &Path, rootfs: &Path) -> Result<(), String> {
         }
     }
     drop(file);
+    log(&format!("unduhan {written} byte"));
 
     let hash = hex(digest.finish().as_ref());
     if hash != ROOTFS_SHA256.trim() {
@@ -192,14 +218,66 @@ fn download_and_unpack(home: &Path, rootfs: &Path) -> Result<(), String> {
         let _ = std::fs::remove_dir_all(rootfs);
     }
     std::fs::create_dir_all(rootfs).map_err(|err| format!("tidak bisa membuat {}: {err}", rootfs.display()))?;
+
+    // Entry by entry, not `Archive::unpack`: one entry the phone refuses (a mode Android will
+    // not set, a symlink it will not create) must not throw the other 28.000 away, and it has to
+    // say which one it was. `Archive::unpack` stops at the first error and says nothing useful.
     let decoder = flate2::read::GzDecoder::new(std::fs::File::open(&archive).map_err(|err| err.to_string())?);
     let mut tar = tar::Archive::new(decoder);
     tar.set_preserve_permissions(true);
     tar.set_overwrite(true);
-    tar.unpack(rootfs).map_err(|err| format!("bongkar gagal: {err}"))?;
+
+    let mut unpacked = 0usize;
+    let mut failed = 0usize;
+    let mut complaints = 0usize;
+    let mut entries = tar.entries().map_err(|err| format!("bongkar gagal: {err}"))?;
+    while let Some(entry) = entries.next() {
+        let mut entry = match entry {
+            Ok(entry) => entry,
+            Err(err) => {
+                failed += 1;
+                if complaints < 20 {
+                    log(&format!("entri rusak: {err}"));
+                    complaints += 1;
+                }
+                continue;
+            }
+        };
+        let path = match entry.path() {
+            Ok(path) => rootfs.join(path),
+            Err(err) => {
+                failed += 1;
+                if complaints < 20 {
+                    log(&format!("nama entri ditolak: {err}"));
+                    complaints += 1;
+                }
+                continue;
+            }
+        };
+        match entry.unpack(&path) {
+            Ok(_) => {
+                unpacked += 1;
+                if unpacked % 4000 == 0 {
+                    log(&format!("entri {unpacked}"));
+                }
+            }
+            Err(err) => {
+                failed += 1;
+                if complaints < 20 {
+                    log(&format!("{} ditolak: {err}", path.display()));
+                    complaints += 1;
+                }
+            }
+        }
+    }
+    log(&format!("bongkar selesai: {unpacked} terpasang, {failed} gagal"));
+    if unpacked < 20_000 {
+        return Err(format!("pohon tidak lengkap: {unpacked} entri"));
+    }
+
     let _ = std::fs::remove_file(&archive);
     let _ = std::fs::remove_dir_all(home.join(OLD_ROOTFS_DIR));
-    let _ = std::fs::write(rootfs.join(".nex-rootfs"), ROOTFS_VERSION);
+    std::fs::write(rootfs.join(".nex-rootfs"), ROOTFS_VERSION).map_err(|err| format!("penanda gagal: {err}"))?;
     log("selesai");
     Ok(())
 }
@@ -212,6 +290,12 @@ fn rustls_provider() -> &'static () {
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
     &()
+}
+
+/// Mark the start of an app run in the bootstrap log. The pane shows the tail of that log, so
+/// "app start" followed by nothing is a crash before the download even began.
+pub fn log_startup() {
+    log("=== app start ===");
 }
 
 /// Append a line to the bootstrap log the pane is reading.

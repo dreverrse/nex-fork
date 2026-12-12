@@ -63,6 +63,8 @@ static APP: OnceLock<winit::platform::android::activity::AndroidApp> = OnceLock:
 /// Run once by `android_main`, before anything reads a path or spawns a thread of its own.
 pub fn android_setup(app: &winit::platform::android::activity::AndroidApp) {
     log::to_logcat();
+    rootfs::install_crash_log();
+    rootfs::log_startup();
     let _ = APP.set(app.clone());
     keyboard::install();
     let Some(data) = app.internal_data_path() else {
