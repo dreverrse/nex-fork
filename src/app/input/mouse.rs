@@ -166,7 +166,9 @@ impl App {
         // Any press stops a fling, as a finger on a scrolling list does.
         self.input.mouse.fling = None;
         // The keyboard button floats over the terminal: its taps are its own.
-        if self.chrome.keyboard_button.rect.is_some_and(|r| r.contains(pos)) {
+        if self.chrome.keyboard_button.rect.is_some_and(|r| r.contains(pos))
+            || self.chrome.extra_keys_rect.is_some_and(|r| r.contains(pos))
+        {
             return;
         }
         let Some((id, rect)) = self.terminal_at(pos) else { return };

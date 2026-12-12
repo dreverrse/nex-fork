@@ -105,6 +105,18 @@ pub fn opened_from_desktop() -> bool {
 }
 
 /// What the local shell needs and does not inherit (`proot`'s tmp dir and loaders).
+/// Append a line to `$HOME/debug/nex-keys.log`, which the local shell sees at `/debug` (see
+/// `rootfs.rs`). Temporary: it is how input that arrives twice is traced on a phone with no
+/// debugger attached.
+pub fn debug_log(message: &str) {
+    use std::io::Write as _;
+    let Some(home) = home_dir() else { return };
+    let dir = home.join("debug");
+    let _ = std::fs::create_dir_all(&dir);
+    let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("nex-keys.log")) else { return };
+    let _ = writeln!(file, "{message}");
+}
+
 pub fn shell_env() -> Vec<(String, String)> {
     rootfs::shell_env()
 }

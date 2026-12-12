@@ -24,6 +24,9 @@ pub(in crate::app) struct Chrome {
     pub(in crate::app) strip: TabStrip,
     /// The floating button that shows or hides the on-screen keyboard.
     pub(in crate::app) keyboard_button: KeyboardButton,
+    /// Where the extra-keys row was drawn (Esc, Tab, the arrows …). A tap inside it belongs to
+    /// the row, so the pane under it leaves it alone.
+    pub(in crate::app) extra_keys_rect: Option<egui::Rect>,
     /// Typing goes through an on-screen keyboard (`platform::SOFT_KEYBOARD`; tests turn it on).
     pub(in crate::app) soft_keyboard: bool,
     /// The "Copied …" / "Pasted …" message currently on screen.
@@ -50,6 +53,7 @@ impl Default for Chrome {
                 badge: None,
             },
             keyboard_button: KeyboardButton::default(),
+            extra_keys_rect: None,
             soft_keyboard: crate::platform::SOFT_KEYBOARD,
             toast: None,
             notice: None,

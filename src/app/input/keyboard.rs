@@ -29,6 +29,9 @@ impl App {
         // dropped, or every character is typed twice.
         let typed = platform::typed_text();
         let from_view = !typed.is_empty();
+        if from_view {
+            platform::debug_log(&format!("view: {typed:?}"));
+        }
         // A key press that ran a shortcut also arrives as text (Alt+1 → "1"); drop that text so
         // it doesn't reach the shell too.
         let mut shortcut_ran = false;
@@ -45,12 +48,14 @@ impl App {
                 Event::Text(_) if shortcut_ran => shortcut_ran = false,
                 Event::Text(_) if from_view => {}
                 Event::Text(text) => {
+                    platform::debug_log(&format!("egui Text {text:?} from_view={from_view}"));
                     if let Some(rest) = self.armed_ctrl_text(&text) {
                         self.on_text(&rest, mods);
                     }
                 }
                 Event::Ime(egui::ImeEvent::Commit(_)) if from_view => {}
                 Event::Ime(egui::ImeEvent::Commit(text)) => {
+                    platform::debug_log(&format!("egui ImeCommit {text:?} from_view={from_view}"));
                     let Some(text) = self.armed_ctrl_text(&text) else { continue };
                     if let Some(t) = self.focused_terminal() {
                         t.input(text.into_bytes());

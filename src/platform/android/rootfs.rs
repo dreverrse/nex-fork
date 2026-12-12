@@ -69,6 +69,8 @@ pub fn local_shell() -> Option<Vec<String>> {
         // The phone's shared storage, where the app's own files live.
         "-b".into(), "/storage".into(),
         "-b".into(), "/sdcard".into(),
+        // Where `debug_log` writes, so the log can be read from the shell itself.
+        "-b".into(), debug_dir().to_string_lossy().into_owned() + ":/debug",
         "-w".into(), "/root".into(),
         // A clean environment: HOME inside the rootfs, and Alpine's PATH.
         "/usr/bin/env".into(),
@@ -105,6 +107,11 @@ pub fn shell_env() -> Vec<(String, String)> {
     // without this, apk and gcc die on the first `SIGSYS`.
     env.push(("PROOT_NO_SECCOMP".into(), "1".into()));
     env
+}
+
+/// Where `debug_log` writes: the app's own home, under `debug/`.
+fn debug_dir() -> PathBuf {
+    super::home_dir().unwrap_or_else(|| PathBuf::from("/data/data/io.github.jramirez_codes.nex/files")).join("debug")
 }
 
 /// The app's `nativeLibraryDir`: read off the path Android loaded `libnex_android.so` from.

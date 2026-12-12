@@ -92,7 +92,10 @@ impl App {
     /// A swipe may start at `pos`: on the body of a pane (not its header, which drags the
     /// pane), with nothing drawn over it.
     fn swipe_starts_at(&self, ctx: &egui::Context, pos: Pos2) -> bool {
-        if self.chrome.keyboard_button.rect.is_some_and(|r| r.contains(pos)) || egui::Popup::is_any_open(ctx) {
+        if self.chrome.keyboard_button.rect.is_some_and(|r| r.contains(pos))
+            || self.chrome.extra_keys_rect.is_some_and(|r| r.contains(pos))
+            || egui::Popup::is_any_open(ctx)
+        {
             return false;
         }
         let header = if self.cfg.pane_headers { self.header_height() } else { 0.0 };

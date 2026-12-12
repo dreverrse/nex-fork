@@ -143,6 +143,10 @@ pub fn content_rect_px() -> Option<[f32; 4]> {
     None
 }
 
+/// Append a line to the phone's input log; does nothing away from Android.
+#[cfg(not(target_os = "android"))]
+pub fn debug_log(_message: &str) {}
+
 /// Text the on-screen keyboard sent outside of key events.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(not(any(target_os = "android", target_os = "ios")), allow(dead_code))]

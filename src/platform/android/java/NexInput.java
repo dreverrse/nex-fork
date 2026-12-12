@@ -98,15 +98,17 @@ public final class NexInput extends View {
 
             @Override
             public boolean finishComposingText() {
-                sent = "";
+                // `sent` stays: it is what the terminal shows, and the commit that follows this
+                // call usually carries the same word. Clearing it here made that commit type the
+                // word a second time.
                 wordDone(true);
                 return true;
             }
 
             @Override
             public boolean setComposingRegion(int start, int end) {
-                // The field is empty, so there is no earlier text to pick up again.
-                sent = "";
+                // The field is empty, so there is no earlier text to pick up again: whatever the
+                // terminal shows is what `sent` already says.
                 wordDone(true);
                 return true;
             }
