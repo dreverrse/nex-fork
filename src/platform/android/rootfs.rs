@@ -305,6 +305,9 @@ fn log(message: &str) {
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("bootstrap.log")) {
         let _ = writeln!(file, "{message}");
     }
+    // The same line in logcat (`adb logcat -s nex`), which is where a crash is read from when
+    // the app never gets far enough to show the pane again.
+    eprintln!("bootstrap: {message}");
 }
 
 fn hex(bytes: &[u8]) -> String {
