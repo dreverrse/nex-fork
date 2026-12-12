@@ -31,7 +31,7 @@ const ROOTFS_SHA256: &str =
 
 /// Version of the unpacked rootfs. Bump it whenever `ROOTFS_URL` points at a new tree, so an
 /// app update unpacks the new one instead of keeping the old tree.
-const ROOTFS_VERSION: &str = "arch-2026.12.12b";
+const ROOTFS_VERSION: &str = "arch-2026.12.12c";
 
 /// Where the app keeps the unpacked rootfs, relative to `HOME`.
 const ROOTFS_DIR: &str = "arch";
