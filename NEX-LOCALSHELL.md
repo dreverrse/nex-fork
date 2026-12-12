@@ -1,58 +1,98 @@
-# nex berdiri sendiri: shell di HP
+# nex berdiri sendiri: shell Arch Linux di HP
 
-Sebelum ini nex hanya jendela: setiap pane adalah sesi ssh ke komputer lain
-(`LOCAL_SHELLS = false` di `src/platform/android/mod.rs`). Sesudah patch ini HP-nya
-sendiri yang menjalankan shell — Alpine Linux di bawah `proot`, tanpa server, tanpa
-sshd, tanpa aplikasi kedua.
+Pane di nex adalah shell sungguhan di dalam HP: **Arch Linux ARM (aarch64)** di bawah `proot`,
+dibongkar ke penyimpanan privat aplikasi. Tidak ada sshd, tidak ada server, tidak ada aplikasi
+kedua. `pacman` memasang apa pun dari repo Arch.
 
 ## Kenapa harus lewat `proot`
 
 | Halangan | Akibatnya | Jalan keluarnya |
 |---|---|---|
-| Android 10+ melarang app `targetSdk ≥ 29` mengeksekusi berkas yang ia tulis sendiri (W^X) | `proot` tidak bisa ditaruh di storage app lalu dijalankan | `proot` ikut masuk APK sebagai `lib/arm64-v8a/libproot.so`, dan `nativeLibraryDir` adalah satu-satunya folder yang boleh dieksekusi |
+| Android 10+ melarang app `targetSdk ≥ 29` mengeksekusi berkas yang ia tulis sendiri (W^X) | `proot` tidak bisa ditaruh di storage app lalu dijalankan | `proot` ikut masuk APK sebagai `lib/arm64-v8a/libproot.so`; `nativeLibraryDir` satu-satunya folder yang boleh dieksekusi |
 | App tidak tahu path `nativeLibraryDir` tanpa JNI | tidak bisa memanggil proot | dibaca dari `/proc/self/maps`: baris yang memuat `libnex_android.so` |
-| `apk` butuh root, hard link, dan `/proc` | paket gagal dipasang | `proot -0 --link2symlink`, plus `-b /proc -b /dev -b /sys -b /storage -b /sdcard` |
-| Rootfs 4 MB harus ada saat app pertama dibuka, walau offline | unduhan saat pertama jalan | di-embed ke dalam `libnex_android.so` (`include_bytes!`), dibongkar ke storage privat saat pane pertama |
-| Android memakai seccomp | `apk`/`gcc` mati `SIGSYS` | `PROOT_NO_SECCOMP=1` |
+| `pacman` butuh root, hard link, dan `/proc` | paket gagal dipasang | `proot -0 --link2symlink`, plus `-b /proc -b /dev -b /sys -b /storage -b /sdcard` |
+| Android memakai seccomp | `pacman`/`gpg` mati `SIGSYS` | `PROOT_NO_SECCOMP=1` |
+| Pohon Arch ±163 MB terkompresi, 521 MB di disk | tidak masuk APK | diunduh sekali dari aset rilis, dibongkar ke storage privat |
+
+## Rootfs: diunduh sekali, bukan ditanam di APK
+
+1. Rilis `rootfs-2026.12.12` di `dreverrse/nex-fork` memuat `arch-rootfs.tar.gz` (163.771.487 B).
+2. Pada pane pertama, aplikasi mengunduhnya dengan `ureq` (rustls + ring; bukan aws-lc, karena
+   APK dibangun tanpa cmake) ke `$HOME/arch-rootfs.tar.gz.tmp`.
+3. Hasilnya dibandingkan dengan `assets/android/arch-rootfs.sha256`. Tidak cocok → berkas
+   dibuang, tidak dibongkar. CI memastikan hash itu benar-benar ada di dalam `libnex_android.so`.
+4. Selagi mengunduh, pane menjalankan `/system/bin/sh` yang menampilkan tiga baris terakhir
+   `$HOME/debug/bootstrap.log` setiap tiga detik.
+5. Sesudah selesai: pohon dibongkar ke `$HOME/arch`, penanda `.nex-rootfs` ditulis paling akhir
+   (pohon setengah jadi dibongkar ulang pada start berikutnya), folder `alpine` dari versi lama
+   dihapus.
+
+## Isi pohon
+
+125 paket dari repo ALARM: `filesystem`, `glibc`, `bash`, `coreutils`, `pacman`,
+`archlinuxarm-keyring`, `ca-certificates`, `nano`, `less`, `vim`, `which`, `procps-ng`, `tar`,
+`gzip`, `bzip2`, `xz`, `zstd`, `grep`, `sed`, `gawk`, `findutils`, `diffutils`, `curl`,
+`iproute2`, `iputils`, dan seluruh dependensinya.
+
+Sengaja tidak dipasang: `systemd` (container tidak punya init), `binutils` +
+`libmakepkg-dropins` (hanya untuk membangun paket di HP). `pacman -S systemd` memasangnya kembali
+kalau perlu.
+
+Pohon dibangun tanpa menjalankan pacman dan tanpa mengeksekusi biner ARM apa pun:
+`local/arch/build.py` membaca `core.db`/`extra.db` ALARM, menyelesaikan dependensi, mengunduh
+`*.pkg.tar.xz`, membongkarnya dengan `tarfile`, lalu menulis `/etc` dan basis data
+`/var/lib/pacman/local` sendiri.
+
+## Keyring
+
+`pacman -S` menolak paket tanpa keyring. Pada pane pertama, setelah pohon ada, aplikasi
+menjalankan `pacman-key --init && pacman-key --populate archlinuxarm` sekali di latar belakang
+(keluaran ke `$HOME/debug/pacman-key.log`, penanda `arch/.nex-keyring`). Kalau `pacman` mengeluh
+"unknown trust", jalankan sendiri:
+
+```sh
+pacman-key --init && pacman-key --populate archlinuxarm
+```
 
 ## Yang berubah di kode
 
 | Berkas | Isi |
 |---|---|
 | `src/platform/android/mod.rs` | `LOCAL_SHELLS = true`; `shell_env()` dan `local_shell_command()` delegasi ke `rootfs` |
-| `src/platform/android/rootfs.rs` | baru: cari `libproot.so`, bongkar rootfs, susun argv proot |
+| `src/platform/android/rootfs.rs` | unduh + bongkar rootfs, cari `libproot.so`, susun argv proot, keyring sekali |
 | `src/platform/mod.rs` | `local_shell_command()` default `None` untuk platform lain |
 | `src/terminal/mod.rs` | command pane: `-e` → `command` di config → `local_shell_command()` |
-| `assets/android/alpine-minirootfs.tar.gz` | Alpine 3.20.3 aarch64, 3.947.906 B |
-| `.github/workflows/apk-agents.yml` | unduh proot aarch64, masukkan ke `lib/arm64-v8a/`, `zipalign`, `apksigner` |
+| `assets/android/arch-rootfs.sha256` | patokan hash unduhan |
+| `.github/workflows/apk-agents.yml` | unduh proot aarch64, masukkan ke `lib/arm64-v8a/`, `zipalign`, `apksigner`, cek URL + hash ada di pustaka |
 
 Perintah yang dijalankan sebuah pane di HP:
 
 ```
 <libdir>/libproot.so --kill-on-exit -0 --link2symlink
-  -r <HOME>/alpine
-  -b /dev -b /proc -b /sys -b /storage -b /sdcard
+  -r <HOME>/arch
+  -b /dev -b /proc -b /sys -b /storage -b /sdcard -b <HOME>/debug:/debug
   -w /root
-  /usr/bin/env -i HOME=/root TERM=xterm-256color PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8
-  /bin/sh -l
+  /usr/bin/env -i HOME=/root TERM=xterm-256color PATH=/usr/local/sbin:/usr/local/bin:/usr/bin LANG=C.UTF-8
+  /bin/bash -l
 ```
 
 ## Sudah diuji, dan yang belum
 
-Diuji di mesin ini (aarch64, kernel Android):
+Diuji sungguhan:
 
-* rootfs yang di-embed memang gzip, dan `unpack()` menghasilkan `/etc/alpine-release`
-  = 3.20.3, `/bin/busybox` 919.232 B, `/bin/sh` symlink ke busybox.
-* APK hasil CI memuat `libproot.so`, `libproot-loader.so`, `libproot-loader32.so`,
-  dan `libnex_android.so` dengan gzip rootfs di dalamnya.
+* pohon Arch dibangun ulang dari repo ALARM: 125 paket, `usr/bin/pacman` dan `usr/bin/bash` ada,
+  `usr/lib/os-release` = Arch Linux ARM, 163.771.487 B terkompresi / 521 MB di disk;
+* `sha256sum arch-rootfs.tar.gz` = `6641d094…0358b6b`, sama dengan aset yang diunggah;
+* APK hasil CI (12.805.743 B) memuat `libproot.so` + loadernya, dan `libnex_android.so` memuat
+  URL aset, hash patokan, dan teks progres — diperiksa ulang dari APK yang diunduh.
 
 Belum diuji — butuh HP:
 
-* `proot` benar-benar jalan dari `nativeLibraryDir` di Android 14 dengan `targetSdk 34`.
-* `apk add python3` dan `apk add gcc` di dalam pane.
-* opencode/Hermes dikenali sebagai agent dari pane lokal.
+* `proot` benar-benar jalan dari `nativeLibraryDir` di Android 14 dengan `targetSdk 34`;
+* unduhan 163 MB dan pembongkaran 521 MB di storage privat;
+* `pacman -S` setelah keyring selesai.
 
-Kalau pane-nya mati, logcat adalah sumbernya:
+Kalau pane mati, logcat adalah sumbernya:
 
 ```
 adb logcat -s nex:V | grep -i "proot\|rootfs\|nex:"
@@ -67,9 +107,10 @@ adb install nex-0.17.0-localshell-android-arm64.apk
 
 Tanpa adb: buka APK-nya dari file manager, hapus dulu nex resmi.
 
-Setelah terbuka, pane pertama langsung membongkar rootfs (beberapa detik), lalu:
+Pane pertama menampilkan progres unduhan, lalu berhenti dengan "Selesai. Tutup pane ini, lalu
+buka pane baru." Setelah itu:
 
-```
-apk update
-apk add python3 nodejs gcc make git
+```sh
+pacman -Syu
+pacman -S git nodejs python go
 ```
