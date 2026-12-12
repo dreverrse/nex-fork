@@ -16,7 +16,7 @@ kedua. `pacman` memasang apa pun dari repo Arch.
 
 ## Rootfs: diunduh sekali, bukan ditanam di APK
 
-1. Rilis `rootfs-2026.12.12` di `dreverrse/nex-fork` memuat `arch-rootfs.tar.gz` (163.776.320 B).
+1. Rilis `rootfs-2026.12.12` di `dreverrse/nex-fork` memuat `arch-rootfs.tar.gz` (164.714.682 B).
 2. Pada pane pertama, aplikasi mengunduhnya dengan `ureq` (rustls + ring; bukan aws-lc, karena
    APK dibangun tanpa cmake) ke `$HOME/arch-rootfs.tar.gz.tmp`.
 3. Hasilnya dibandingkan dengan `assets/android/arch-rootfs.sha256`. Tidak cocok → berkas
@@ -39,9 +39,11 @@ Sengaja tidak dipasang: `systemd` (container tidak punya init), `binutils` +
 kalau perlu.
 
 Pohon dibangun tanpa menjalankan pacman dan tanpa mengeksekusi biner ARM apa pun:
-`local/arch/build.py` membaca `core.db`/`extra.db` ALARM, menyelesaikan dependensi, mengunduh
-`*.pkg.tar.xz`, membongkarnya dengan `tarfile`, lalu menulis `/etc` dan basis data
-`/var/lib/pacman/local` sendiri.
+`local/arch/assemble.py` membaca `core.db`/`extra.db` ALARM, menyelesaikan dependensi, lalu
+menulis arsip anggota demi anggota langsung dari `*.pkg.tar.xz` — hard link jadi salinan penuh —
+plus `/etc` dan basis data `/var/lib/pacman/local` sendiri. Tidak lewat disk: penyimpanan mesin
+build tidak punya hard link, dan setiap alat di sana mengarang symlink `.l2s.*` yang menunjuk
+path absolut (1.026 sempat masuk ke arsip lama).
 
 ## Keyring
 
@@ -81,10 +83,10 @@ Perintah yang dijalankan sebuah pane di HP:
 Diuji sungguhan:
 
 * pohon Arch dibangun ulang dari repo ALARM: 125 paket, `usr/bin/pacman` dan `usr/bin/bash` ada,
-  `usr/lib/os-release` = Arch Linux ARM, 163.776.320 B terkompresi / 552 MB di disk;
-* `sha256sum arch-rootfs.tar.gz` = `269ef6c7…6beb0d`, sama dengan aset yang diunggah, dan
-  `tar tzf` membacanya tanpa galat (31.325 entri, `posix/`/`right/` utuh, 501 entri basis data
-  pacman di `/var/lib/pacman/local`);
+  `usr/lib/os-release` = Arch Linux ARM, 164.714.682 B terkompresi;
+* `sha256sum arch-rootfs.tar.gz` = `16cddfff…8b3d3b`, sama dengan aset yang diunggah, dan
+  `tar tzf` membacanya tanpa galat (28.967 entri, 0 entri `.l2s.*`, 125 entri basis data pacman
+  di `/var/lib/pacman/local`);
 * APK hasil CI (12.805.743 B) memuat `libproot.so` + loadernya, dan `libnex_android.so` memuat
   URL aset, hash patokan, dan teks progres — diperiksa ulang dari APK yang diunduh.
 
